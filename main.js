@@ -1,5 +1,5 @@
 // Halo — now-playing island + word-by-word lyrics for Spotify / Apple Music on Windows.
-const { app, BrowserWindow, Tray, Menu, nativeImage, ipcMain, screen, globalShortcut, powerMonitor, session, desktopCapturer } = require('electron');
+const { app, BrowserWindow, Tray, Menu, nativeImage, ipcMain, screen, globalShortcut, powerMonitor, session, desktopCapturer, clipboard, shell, Notification } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const { spawn } = require('child_process');
@@ -8,6 +8,7 @@ const { parseLrc } = require('./lyrics');
 const IS_MAC = process.platform === 'darwin';
 const macMedia = IS_MAC ? require('./media-mac') : null;
 
+if (process.env.HALO_USERDATA) app.setPath('userData', process.env.HALO_USERDATA); // dev only: tests beside a running Halo
 if (!app.requestSingleInstanceLock()) { app.quit(); process.exit(0); }
 process.on('uncaughtException', (e) => console.error('[halo] error:', e && e.stack || e));
 process.on('unhandledRejection', (e) => console.error('[halo] error:', e && e.stack || e));
@@ -16,12 +17,17 @@ process.on('unhandledRejection', (e) => console.error('[halo] error:', e && e.st
 const settingsFile = () => path.join(app.getPath('userData'), 'settings.json');
 const defaults = { island: true, idleLock: true, idleSeconds: 120, color: 'album', stageMode: 'karaoke', lockCover: true,
   lensStyle: 'focus', glassPanels: true, blobs: true, beat: true, textScale: 1, offsets: {},
-  islandDisplay: null, stageDisplay: null, autoStart: false, realGlass: true, globalOffset: 0, flowCard: true, glassSize: 1, lockWallpaper: false, wordBg: 'cover', wordBgFile: null, wordBgVer: 0 };
+  islandDisplay: null, stageDisplay: null, autoStart: false, realGlass: true, globalOffset: 0, flowCard: true, glassSize: 1, lockWallpaper: false, wordBg: 'cover', wordBgFile: null, wordBgVer: 0,
+  islandOpen: 'pause', songPeek: false, glassHover: false, escAction: 'twice',
+  controlBar: 'hover', lyricsExtra: 'off', translateTo: 'en', shareFormat: 'story', shareCopy: true,
+  widget: false, widgetTop: false, widgetPos: null, volumeHud: true, batteryAlert: true, islandTimer: true,
+  sleepFade: true, sleepMinutes: 30, autoUpdate: IS_MAC ? 'notify' : 'auto' };
 if (IS_MAC) Object.assign(defaults, { beat: false, lockCover: false, lockWallpaper: true, notchIsland: true, idleLock: false, lockWidget: true });
 let settings = { ...defaults };
 function loadSettings() {
   try { settings = { ...defaults, ...JSON.parse(fs.readFileSync(settingsFile(), 'utf8')) }; } catch { }
   if (IS_MAC) settings.beat = false; // listening to the Mac's own sound needs a newer macOS capture API
+  if (!IS_MAC) settings.idleLock = false; // Windows: Halo never locks by itself; only Win+L locks
 }
 function saveSettings() { try { fs.writeFileSync(settingsFile(), JSON.stringify(settings, null, 2)); } catch { } broadcast('settings', settings); }
 
@@ -125,6 +131,7 @@ function handleState(s) {
     if (track) { track = null; playing = false; lyrics = { status: 'none', lines: [] }; pushAll(); }
     return;
   }
+  if (s.type === 'vol') { onVolume(s); return; }
   if (s.type === 'lockimg') { console.log('[lock screen]', s.ok ? 'set' : 'failed', s.error || ''); return; }
   if (s.type !== 'state' || !s.title) return;
   const meta = cleanMeta(s);
@@ -132,6 +139,9 @@ function handleState(s) {
   const isPlaying = s.status === 'Playing';
   let changed = false;
 
+  if (sleepSong && track && track.key === sleepSong && track.key !== key) { // sleep timer "end of this song"
+    sleepSong = null; setTimeout(() => { if (playing) sendCmd('toggle'); }, 400); buildMenu();
+  }
   if (!track || track.key !== key) {
     track = { key, ...meta, dur: s.dur, app: /spotify/i.test(s.app) ? 'Spotify' : 'Apple Music', cover: null };
     changed = true;
@@ -181,7 +191,178 @@ function clockEstimate(s, fresh) {
 }
 
 function payload() {
-  return { track, playing, basePos, baseAt, lyrics, settings };
+  return { track, playing, basePos, baseAt, lyrics: viewLyrics(), settings, timers: { timerEnd, timerMins, sleepEnd, sleepSong: !!sleepSong }, update: updateInfo };
+}
+
+// ---------- volume, timer, sleep timer ----------
+let volume = null, fading = false;
+let timerEnd = 0, timerMins = 0, timerHandle = null, sleepEnd = 0, sleepSong = null, sleepHandle = null;
+const wait = (ms) => new Promise(r => setTimeout(r, ms));
+function islandEvent(e) { if (island && !island.isDestroyed()) island.webContents.send('island-event', e); }
+function onVolume(s) {
+  const first = volume === null;
+  volume = { v: s.v, mute: !!s.mute };
+  if (!first && !fading && settings.volumeHud !== false) islandEvent({ kind: 'volume', v: s.v, mute: !!s.mute });
+}
+function setVolume(v) { if (IS_MAC) macMedia.setVolume(v); else if (helper && helper.stdin.writable) helper.stdin.write('vol ' + Math.round(v) + '\n'); }
+function startTimer(min) {
+  clearTimeout(timerHandle); timerEnd = 0;
+  if (min > 0) { timerMins = min; timerEnd = Date.now() + min * 60000; timerHandle = setTimeout(timerDone, min * 60000); }
+  pushAll(); buildMenu();
+}
+function timerDone() {
+  timerEnd = 0; pushAll(); buildMenu();
+  islandEvent({ kind: 'timer-done', mins: timerMins });
+  if (Notification.isSupported()) new Notification({ title: 'Timer done', body: `Your ${timerMins} minute timer is over.` }).show();
+}
+function startSleep(v) {
+  clearTimeout(sleepHandle); sleepEnd = 0; sleepSong = null;
+  if (v === 'song') sleepSong = track && track.key;
+  else if (+v > 0) { sleepEnd = Date.now() + v * 60000; sleepHandle = setTimeout(sleepNow, v * 60000); settings.sleepMinutes = +v; saveSettings(); }
+  pushAll(); buildMenu();
+}
+async function sleepNow() {
+  sleepEnd = 0; pushAll(); buildMenu();
+  if (!playing) return;
+  const start = volume && !volume.mute ? volume.v : null;
+  if (settings.sleepFade !== false && start) { // fade the sound out over 20 seconds, pause, then put the volume back
+    fading = true;
+    for (let i = 1; i <= 20; i++) { setVolume(start * (1 - i / 20)); await wait(1000); }
+  }
+  if (playing) sendCmd('toggle');
+  if (fading) { await wait(1500); setVolume(start); await wait(1500); fading = false; }
+}
+ipcMain.on('timer', (_, m) => startTimer(+m || 0));
+ipcMain.on('sleep', (_, v) => startSleep(v === 'song' ? 'song' : +v || 0));
+
+// ---------- desktop widget ----------
+// A small player that stays on the desktop (or on top of everything, in Settings). Same card as the Mac lock-screen player.
+let widget = null;
+function showWidget(on) {
+  if (!on) { if (widget && !widget.isDestroyed()) widget.close(); widget = null; return; }
+  if (widget && !widget.isDestroyed()) return;
+  const W = 380, Hh = 184, wa = screen.getPrimaryDisplay().workArea;
+  let pos = settings.widgetPos;
+  if (!pos || !screen.getAllDisplays().some(d => pos.x >= d.bounds.x - 50 && pos.x < d.bounds.x + d.bounds.width && pos.y >= d.bounds.y - 50 && pos.y < d.bounds.y + d.bounds.height)) pos = { x: wa.x + wa.width - W - 28, y: wa.y + 28 };
+  widget = new BrowserWindow({
+    width: W, height: Hh, x: pos.x, y: pos.y, frame: false, resizable: false, maximizable: false, minimizable: false, fullscreenable: false,
+    skipTaskbar: true, show: false, alwaysOnTop: !!settings.widgetTop, hasShadow: true,
+    ...(IS_MAC ? { transparent: true, vibrancy: 'hud', visualEffectState: 'active', backgroundColor: '#00000000', roundedCorners: true }
+      : nativeGlass ? { backgroundMaterial: 'acrylic', backgroundColor: '#00000000', roundedCorners: true } : { transparent: true, backgroundColor: '#00000000' }),
+    webPreferences: { preload: path.join(__dirname, 'preload.js') },
+  });
+  if (IS_MAC) widget.setVisibleOnAllWorkspaces(true);
+  widget.loadFile('lockcard.html', { query: { widget: '1', native: nativeGlass ? '1' : '0' } });
+  widget.once('ready-to-show', () => widget.showInactive());
+  widget.on('moved', () => { if (!widget) return; const b = widget.getBounds(); settings.widgetPos = { x: b.x, y: b.y }; saveSettings(); });
+  widget.on('closed', () => { widget = null; });
+}
+
+// ---------- updates ----------
+// Windows: downloads the new version in the background and installs it when Halo quits ("auto").
+// Mac (no paid Apple certificate, so macOS won't let an app replace itself) and "notify": a notification that opens the download page.
+const REPO = 'maddulasriharsha/halo';
+let updateInfo = null, updaterReady = false;
+const newer = (a, b) => { const x = a.split('.').map(Number), y = b.split('.').map(Number); for (let i = 0; i < 3; i++) { if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); } return false; };
+async function checkUpdates(manual) {
+  const how = settings.autoUpdate || 'auto';
+  if (how === 'off' && !manual) return { off: true };
+  try {
+    if (!IS_MAC && how === 'auto' && app.isPackaged) {
+      const { autoUpdater } = require('electron-updater');
+      if (!updaterReady) {
+        updaterReady = true;
+        autoUpdater.autoDownload = true; autoUpdater.autoInstallOnAppQuit = true;
+        autoUpdater.on('update-downloaded', (i) => {
+          updateInfo = { version: i.version, ready: true }; buildMenu(); pushAll();
+          if (Notification.isSupported()) { const n = new Notification({ title: `Halo ${i.version} is ready`, body: 'It installs when you quit Halo. Click to restart now.' }); n.on('click', () => { app.isQuitting = true; autoUpdater.quitAndInstall(); }); n.show(); }
+        });
+      }
+      const r = await autoUpdater.checkForUpdates();
+      const v = r && r.updateInfo && r.updateInfo.version;
+      if (v && newer(v, app.getVersion())) { if (!updateInfo) updateInfo = { version: v, downloading: true }; pushAll(); return { available: true, version: v }; }
+      return { available: false, version: app.getVersion() };
+    }
+    const r = await fetch(`https://api.github.com/repos/${REPO}/releases/latest`, { headers: { ...UA, Accept: 'application/vnd.github+json' }, signal: AbortSignal.timeout(8000) });
+    if (!r.ok) throw new Error('GitHub ' + r.status);
+    const j = await r.json(), v = String(j.tag_name || '').replace(/^v/, '');
+    if (v && newer(v, app.getVersion())) {
+      const fresh = !updateInfo || updateInfo.version !== v;
+      updateInfo = { version: v, url: j.html_url }; buildMenu(); pushAll();
+      if (fresh && Notification.isSupported()) { const n = new Notification({ title: `Halo ${v} is out`, body: 'Click to download it.' }); n.on('click', () => shell.openExternal(j.html_url)); n.show(); }
+      return { available: true, version: v, url: j.html_url };
+    }
+    return { available: false, version: app.getVersion() };
+  } catch (e) { console.error('[update]', e.message); return { error: e.message }; }
+}
+ipcMain.handle('check-update', () => checkUpdates(true));
+ipcMain.on('install-update', () => {
+  if (updateInfo && updateInfo.ready) { app.isQuitting = true; require('electron-updater').autoUpdater.quitAndInstall(); }
+  else if (updateInfo && updateInfo.url) shell.openExternal(updateInfo.url);
+});
+ipcMain.on('open-share-folder', () => { const d = path.join(app.getPath('pictures'), 'Halo'); fs.mkdirSync(d, { recursive: true }); shell.openPath(d); });
+
+// ---------- lyrics in English letters, or translated (Settings → Lyrics) ----------
+// 'roman': Indian scripts written in English letters instead. 'both': the original with English letters
+// under it. 'translate': the original with a translation under it (Google Translate, only when chosen).
+const { romanize, hasIndic } = require('./translit');
+const translations = new Map(); // "song|language" -> lines (or 'loading' / 'failed')
+let viewMemo = { src: null, sig: null, out: null };
+function viewLyrics() {
+  const mode = settings.lyricsExtra || 'off';
+  if (mode === 'off' || lyrics.status !== 'ok' || !track) return lyrics;
+  const lang = settings.translateTo || 'en', tkey = track.key + '|' + lang;
+  let tr = null;
+  if (mode === 'translate') { tr = translations.get(tkey); if (tr === undefined) translateLyrics(track.key, lyrics, lang); }
+  const sig = mode + '|' + (Array.isArray(tr) ? tkey : '');
+  if (viewMemo.src === lyrics && viewMemo.sig === sig) return viewMemo.out;
+  const lines = lyrics.lines.map((l, i) => {
+    if (l.gap) return l;
+    if (mode === 'roman') return hasIndic(l.text) ? { ...l, text: romanize(l.text), words: l.words.map(w => ({ ...w, w: romanize(w.w) })) } : l;
+    if (mode === 'both') return hasIndic(l.text) ? { ...l, sub: romanize(l.text) } : l;
+    const t = Array.isArray(tr) ? (tr[i] || '').trim() : '';
+    return t && t.toLowerCase() !== l.text.trim().toLowerCase() ? { ...l, sub: t } : l;
+  });
+  viewMemo = { src: lyrics, sig, out: { ...lyrics, lines, view: sig } };
+  return viewMemo.out;
+}
+async function translateLyrics(key, lyr, lang) {
+  const tkey = key + '|' + lang;
+  translations.set(tkey, 'loading');
+  const saved = diskGet('tr|' + tkey);
+  if (saved && Array.isArray(saved.lines) && saved.lines.length === lyr.lines.length) { translations.set(tkey, saved.lines); pushAll(); return; }
+  const texts = lyr.lines.map(l => (l.gap ? '' : l.text));
+  const ask = async (q) => {
+    const url = `https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl=${encodeURIComponent(lang)}&dt=t&q=${encodeURIComponent(q)}`;
+    const r = await fetch(url, { signal: AbortSignal.timeout(8000) });
+    if (!r.ok) throw new Error('translate ' + r.status);
+    const d = await r.json();
+    return (d[0] || []).map(seg => seg[0] || '').join('');
+  };
+  try {
+    // lines are sent together (one per row) in chunks, and split back into lines
+    const out = new Array(texts.length).fill('');
+    let chunk = [];
+    const flush = async () => {
+      if (!chunk.length) return;
+      const res = (await ask(chunk.map(i => texts[i]).join('\n'))).split('\n');
+      if (res.length === chunk.length) chunk.forEach((i, k) => out[i] = res[k]);
+      else for (const i of chunk) out[i] = await ask(texts[i]); // rows got merged: one line at a time
+      chunk = [];
+    };
+    let len = 0;
+    for (let i = 0; i < texts.length; i++) {
+      if (!texts[i]) continue;
+      if (len + texts[i].length > 1500) { await flush(); len = 0; }
+      chunk.push(i); len += texts[i].length + 1;
+    }
+    await flush();
+    // songs that mix languages: lines left as they were get a second try on their own
+    const left = out.map((t, i) => (texts[i] && hasIndic(texts[i]) && t.trim() === texts[i].trim() ? i : -1)).filter(i => i >= 0).slice(0, 40);
+    for (const i of left) { try { out[i] = await ask(texts[i]); } catch { } }
+    translations.set(tkey, out); diskPut('tr|' + tkey, { lines: out });
+  } catch (e) { console.error('[translate]', e.message); translations.set(tkey, 'failed'); setTimeout(() => translations.delete(tkey), 60000); }
+  if (track && track.key === key) pushAll();
 }
 function pushAll() { broadcast('state', payload()); }
 function broadcast(ch, data) {
@@ -284,7 +465,7 @@ async function fetchLyrics(t) {
 // ---------- media helper ----------
 let helper = null;
 function startHelper() {
-  if (IS_MAC) { macMedia.start(handleState); return; }
+  if (IS_MAC) { macMedia.start(handleState); macMedia.startVolume(handleState); return; }
   helper = spawn('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', path.join(__dirname, 'media.ps1').replace('app.asar', 'app.asar.unpacked')], { windowsHide: true });
   readline.createInterface({ input: helper.stdout }).on('line', (line) => {
     try { handleState(JSON.parse(line)); } catch { }
@@ -471,6 +652,33 @@ function openStage(mode) {
   stage.once('ready-to-show', () => { if (IS_MAC) { stage.setSimpleFullScreen(true); applyAffinity(stage); } stage.show(); stage.focus(); });
   stage.on('closed', () => { stage = null; });
 }
+// F key / Esc setting: switch the full-screen views between full screen and a normal window.
+function toggleStageWindow() {
+  if (!stage || stage.isDestroyed()) return;
+  const full = IS_MAC ? stage.isSimpleFullScreen() : stage.isFullScreen();
+  const { workArea } = displayById(settings.stageDisplay);
+  if (full) {
+    if (IS_MAC) stage.setSimpleFullScreen(false); else stage.setFullScreen(false);
+    const w = Math.round(workArea.width * .62), h = Math.round(workArea.height * .66);
+    stage.setResizable(true); stage.setMinimumSize(480, 320);
+    stage.setBounds({ x: workArea.x + Math.round((workArea.width - w) / 2), y: workArea.y + Math.round((workArea.height - h) / 2), width: w, height: h });
+  } else if (IS_MAC) stage.setSimpleFullScreen(true);
+  else { stage.setBounds(displayById(settings.stageDisplay).bounds); stage.setFullScreen(true); }
+  stage.webContents.send('stage-windowed', full);
+}
+ipcMain.on('stage-window', toggleStageWindow);
+// Share: save the lyric picture to Pictures/Halo and (Settings) copy it, ready to paste into a story or chat.
+ipcMain.handle('share-image', (_, data, name) => {
+  try {
+    const img = nativeImage.createFromDataURL(String(data));
+    const dir = path.join(app.getPath('pictures'), 'Halo'); fs.mkdirSync(dir, { recursive: true });
+    const safe = String(name || 'lyric').replace(/[\\/:*?"<>|]+/g, '').slice(0, 80).trim() || 'lyric';
+    const file = path.join(dir, `${safe} ${new Date().toISOString().slice(0, 19).replace(/[T:]/g, '-')}.png`);
+    fs.writeFileSync(file, img.toPNG());
+    if (settings.shareCopy !== false) clipboard.writeImage(img);
+    return { ok: true, file, copied: settings.shareCopy !== false };
+  } catch (e) { return { ok: false, error: e.message }; }
+});
 function closeStage() { if (stage && !stage.isDestroyed()) stage.close(); }
 
 // ---------- tray ----------
@@ -531,6 +739,17 @@ function buildMenu() {
     ] },
     { type: 'separator' },
     { label: 'Wrong lyrics? Search again', enabled: !!track, click: refetchLyrics },
+    { label: 'Timer', submenu: [
+      ...(timerEnd ? [{ label: `Running: ends at ${new Date(timerEnd).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}`, enabled: false }, { label: 'Cancel timer', click: () => startTimer(0) }, { type: 'separator' }] : []),
+      ...[1, 5, 10, 15, 25, 45, 60].map(m => ({ label: `${m} min`, click: () => startTimer(m) })),
+    ] },
+    { label: 'Sleep timer', submenu: [
+      ...(sleepEnd || sleepSong ? [{ label: sleepSong ? 'Pauses after this song' : `Pauses at ${new Date(sleepEnd).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}`, enabled: false }, { label: 'Cancel sleep timer', click: () => startSleep(0) }, { type: 'separator' }] : []),
+      ...[15, 30, 45, 60, 90].map(m => ({ label: `${m} min`, click: () => startSleep(m) })),
+      { label: 'End of this song', enabled: !!track, click: () => startSleep('song') },
+    ] },
+    { label: 'Desktop widget', type: 'checkbox', checked: !!settings.widget, click: (m) => applySetting('widget', m.checked) },
+    ...(updateInfo ? [{ label: updateInfo.ready ? `Restart to update to ${updateInfo.version}` : updateInfo.url ? `Download Halo ${updateInfo.version}` : `Downloading Halo ${updateInfo.version}…`, enabled: !!(updateInfo.ready || updateInfo.url), click: () => ipcMain.emit('install-update') }] : []),
     { label: 'Settings…', click: openSettings },
     { label: 'Quit Halo', click: () => { app.isQuitting = true; app.quit(); } },
   ]));
@@ -538,10 +757,14 @@ function buildMenu() {
 
 // ---------- settings window ----------
 let settingsWin = null;
+// Real frosted glass behind the Settings window: macOS vibrancy, or Windows 11's acrylic (22H2, build 22621, and newer).
+const nativeGlass = IS_MAC || (process.platform === 'win32' && +require('os').release().split('.')[2] >= 22621);
 function openSettings() {
   if (settingsWin && !settingsWin.isDestroyed()) { settingsWin.show(); settingsWin.focus(); return; }
   settingsWin = new BrowserWindow({
-    width: 560, height: 760, title: 'Halo Settings', backgroundColor: '#101014', autoHideMenuBar: true, resizable: true,
+    width: 900, height: 700, minWidth: 720, minHeight: 460, title: 'Halo Settings', backgroundColor: '#1b2436', autoHideMenuBar: true, resizable: true,
+    ...(IS_MAC ? { titleBarStyle: 'hiddenInset', trafficLightPosition: { x: 18, y: 20 }, vibrancy: 'under-window', visualEffectState: 'active', backgroundColor: '#00000000' }
+      : { frame: false, roundedCorners: true, ...(nativeGlass ? { backgroundMaterial: 'acrylic', backgroundColor: '#00000000' } : {}) }),
     icon: trayIcon(), webPreferences: { preload: path.join(__dirname, 'preload.js') },
   });
   settingsWin.loadFile('settings.html');
@@ -556,6 +779,7 @@ function refetchLyrics() {
   fetchLyrics(track);
 }
 ipcMain.on('refetch-lyrics', refetchLyrics);
+ipcMain.on('settings-window', (_, a) => { if (!settingsWin || settingsWin.isDestroyed()) return; if (a === 'close') settingsWin.close(); if (a === 'min') settingsWin.minimize(); });
 function applySetting(k, v) {
   settings[k] = v;
   if (k === 'realGlass') for (const w of [island, stage]) if (w && !w.isDestroyed() && (IS_MAC || w.isVisible())) applyAffinity(w);
@@ -567,6 +791,10 @@ function applySetting(k, v) {
   if (k === 'lockCover') { if (v) { backupLockScreen(); lockKey = null; } else restoreLockScreen(); }
   if (k === 'restoreLock') { delete settings.restoreLock; settings.lockCover = false; restoreLockScreen(); }
   if (k === 'autoStart') setAutoStart(v);
+  if (k === 'lyricsExtra' || k === 'translateTo') setTimeout(pushAll, 0);
+  if (k === 'widget') showWidget(v);
+  if (k === 'widgetTop' && widget && !widget.isDestroyed()) widget.setAlwaysOnTop(!!v);
+  if (k === 'autoUpdate' && v !== 'off') setTimeout(() => checkUpdates(false), 500);
   if (k === 'lockWidget' && !v) hideLockCard();
   saveSettings(); buildMenu();
 }
@@ -581,7 +809,7 @@ ipcMain.on('nudge', (_, d) => nudge(+d || 0));
 ipcMain.on('set-setting', (_, k, v) => applySetting(String(k), v));
 ipcMain.on('open-settings', () => openSettings());
 ipcMain.handle('settings-info', () => ({
-  settings, platform: process.platform, glassAvailable, track: track && { key: track.key, title: track.title, artist: track.artist },
+  settings, platform: process.platform, glassAvailable, nativeGlass, version: app.getVersion(), track: track && { key: track.key, title: track.title, artist: track.artist },
   displays: screen.getAllDisplays().map((d, i) => ({
     id: String(d.id),
     label: `Screen ${i + 1}  (${d.size.width}×${d.size.height})${d.id === screen.getPrimaryDisplay().id ? ' — main' : ''}`,
@@ -601,6 +829,8 @@ app.whenReady().then(() => {
   loadSettings();
   if (settings.autoStart) setAutoStart(true);
   createIsland();
+  if (settings.widget) setTimeout(() => showWidget(true), 1200);
+  if (app.isPackaged) { setTimeout(() => checkUpdates(false), 20000); setInterval(() => checkUpdates(false), 6 * 3600e3); }
   startHelper();
   if (settings.lockCover) setTimeout(backupLockScreen, 1500);
   tray = new Tray(trayIcon());
@@ -622,7 +852,7 @@ app.whenReady().then(() => {
 
   // Lock view after being idle while music plays (like a lock screen).
   setInterval(() => {
-    if (!settings.idleLock || !playing || stage) return;
+    if (!IS_MAC || !settings.idleLock || !playing || stage) return;
     if (powerMonitor.getSystemIdleTime() >= settings.idleSeconds) openStage('lock');
   }, 5000);
   // Windows' own lock / sleep: re-sync after coming back.
@@ -691,8 +921,66 @@ app.whenReady().then(() => {
         if (stage) fs.writeFileSync(path.join(dir, `stars-${i}.png`), (await stage.webContents.capturePage()).toPNG());
       }
     }
+    if (process.env.HALO_SHOT_ESC) { // Esc pressed once shows a hint; F makes a window
+      const log = (...a) => fs.appendFileSync(path.join(dir, 'esc.log'), a.join(' ') + '\n');
+      log('[esc] stage open at start:', !!stage);
+      if (!stage) { openStage('word'); await wait(2500); }
+      await stage.webContents.executeJavaScript('onEsc()'); await wait(400);
+      log('[esc] after one Esc, still open:', !!stage);
+      if (stage) fs.writeFileSync(path.join(dir, 'esc-once.png'), (await stage.webContents.capturePage()).toPNG());
+      toggleStageWindow(); await wait(1500);
+      log('[esc] windowed bounds:', stage && JSON.stringify(stage.getBounds()), 'full:', stage && stage.isFullScreen());
+      if (stage) fs.writeFileSync(path.join(dir, 'windowed.png'), (await stage.webContents.capturePage()).toPNG());
+      toggleStageWindow(); await wait(1500);
+      log('[esc] back to full:', stage && stage.isFullScreen());
+      await stage.webContents.executeJavaScript('onEsc(); onEsc()'); await wait(800);
+      log('[esc] after two Esc, closed:', !stage);
+    }
+    if (process.env.HALO_SHOT_NEW) { // the newer features, one by one, with a log
+      const log = (...a) => fs.appendFileSync(path.join(dir, 'new.log'), a.map(x => typeof x === 'string' ? x : JSON.stringify(x)).join(' ') + '\n');
+      app.setPath('pictures', dir);
+      const shot = async (w, name) => { if (!w || w.isDestroyed()) return log('no window for', name); w.webContents.invalidate(); await wait(300); fs.writeFileSync(path.join(dir, name + '.png'), (await w.webContents.capturePage()).toPNG()); };
+      log('track', track && track.title, 'lyrics', lyrics.status, lyrics.lines.length);
+      for (const mode of ['both', 'roman', 'translate']) {
+        applySetting('lyricsExtra', mode); await wait(mode === 'translate' ? 6000 : 800);
+        const v = viewLyrics(); log(mode, 'lines with sub:', v.lines.filter(l => l.sub).length, 'sample:', (v.lines.find(l => l.sub) || v.lines.find(l => !l.gap) || {}).sub || (v.lines.find(l => !l.gap) || {}).text);
+        openStage('karaoke'); await wait(2200); await shot(stage, 'flow-' + mode);
+      }
+      openStage('lens'); await wait(2000); await shot(stage, 'lens-translate');
+      await stage.webContents.executeJavaScript('ctlPoke({clientY: 10})'); await wait(800); await shot(stage, 'controlbar');
+      const shareRes = await stage.webContents.executeJavaScript('shareLyric().then(() => true)'); await wait(1500);
+      const saved = fs.existsSync(path.join(dir, 'Halo')) ? fs.readdirSync(path.join(dir, 'Halo')) : [];
+      log('share saved:', saved);
+      applySetting('shareFormat', 'wide'); await stage.webContents.executeJavaScript('shareLyric()'); await wait(1500);
+      applySetting('shareFormat', 'story');
+      applySetting('lyricsExtra', 'off');
+      closeStage();
+      applySetting('widget', true); await wait(2500); await shot(widget, 'widget');
+      log('widget bounds', widget && widget.getBounds());
+      startTimer(5); await wait(1200); await shot(island, 'island-timer');
+      islandEvent({ kind: 'volume', v: 42, mute: false }); await wait(500); await shot(island, 'island-volume');
+      await wait(2000);
+      islandEvent({ kind: 'timer-done', mins: 5 }); await wait(600); await shot(island, 'island-timerdone');
+      startTimer(0); startSleep(30); log('sleep', sleepEnd > Date.now()); startSleep(0);
+      log('volume now', volume);
+      applySetting('widget', false);
+      log('update check', await checkUpdates(true));
+      openSettings(); await wait(2500);
+      applySetting('widget', true); await wait(1500);
+      settingsWin.show(); settingsWin.focus(); await wait(1500);
+      { const src = await desktopCapturer.getSources({ types: ['screen'], thumbnailSize: screen.getPrimaryDisplay().size }); if (src[0]) fs.writeFileSync(path.join(dir, 'screen.png'), src[0].thumbnail.toPNG()); }
+      applySetting('widget', false);
+      for (const pg of ['timers', 'share', 'widget', 'lyrics', 'system', 'island', 'lock']) {
+        settingsWin.show(); settingsWin.focus(); settingsWin.moveTop(); await settingsWin.webContents.executeJavaScript(`go('${pg}')`); await wait(800); await shot(settingsWin, 'set-' + pg);
+      }
+    }
     closeStage(); openSettings(); await wait(2000);
     if (settingsWin) fs.writeFileSync(path.join(dir, 'settings.png'), (await settingsWin.webContents.capturePage()).toPNG());
+    if (settingsWin && process.env.HALO_SHOT_SETTINGS) for (const pg of ['now', 'island', 'lock', 'spot', 'full', 'keys']) {
+      settingsWin.show(); settingsWin.focus(); settingsWin.moveTop(); await settingsWin.webContents.executeJavaScript(`go('${pg}')`); await wait(900); settingsWin.webContents.invalidate(); await wait(200);
+      fs.writeFileSync(path.join(dir, `settings-${pg}.png`), (await settingsWin.webContents.capturePage()).toPNG());
+    }
+    if (settingsWin && process.env.HALO_SHOT_SETTINGS) { await settingsWin.webContents.executeJavaScript(`$('q').value='glass'; search()`); await wait(400); fs.writeFileSync(path.join(dir, 'settings-search.png'), (await settingsWin.webContents.capturePage()).toPNG()); }
     app.isQuitting = true; app.quit();
   }, 7000);
 });

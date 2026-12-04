@@ -49,6 +49,42 @@ function Save-LockImage($file) {
   } catch { }
 }
 
+# System volume (Core Audio), for the island's volume display and the sleep timer's fade-out.
+$volOk = $false
+try {
+  Add-Type -TypeDefinition @"
+using System; using System.Runtime.InteropServices;
+[Guid("5CDF2C82-841E-4546-9722-0CF74078229A"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+interface IAudioEndpointVolume {
+  int f(); int g(); int h(); int i();
+  int SetMasterVolumeLevelScalar(float fLevel, Guid pguidEventContext);
+  int j();
+  int GetMasterVolumeLevelScalar(out float pfLevel);
+  int k(); int l(); int m(); int n();
+  int SetMute([MarshalAs(UnmanagedType.Bool)] bool bMute, Guid pguidEventContext);
+  int GetMute(out bool pbMute);
+}
+[Guid("D666063F-1587-4E43-81F1-B948E807363F"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+interface IMMDevice { int Activate(ref Guid id, int clsCtx, IntPtr activationParams, out IAudioEndpointVolume aev); }
+[Guid("A95664D2-9614-4F35-A746-DE8DB63617E6"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+interface IMMDeviceEnumerator { int f(); int GetDefaultAudioEndpoint(int dataFlow, int role, out IMMDevice endpoint); }
+[ComImport, Guid("BCDE0395-E52F-467C-8E3D-C4579291692E")] class MMDeviceEnumeratorComObject { }
+public static class HaloVol {
+  static IAudioEndpointVolume Ep() {
+    var en = new MMDeviceEnumeratorComObject() as IMMDeviceEnumerator; IMMDevice dev = null;
+    Marshal.ThrowExceptionForHR(en.GetDefaultAudioEndpoint(0, 1, out dev));
+    IAudioEndpointVolume ep = null; var id = typeof(IAudioEndpointVolume).GUID;
+    Marshal.ThrowExceptionForHR(dev.Activate(ref id, 23, IntPtr.Zero, out ep)); return ep;
+  }
+  public static float Get() { float v = -1; Ep().GetMasterVolumeLevelScalar(out v); return v; }
+  public static bool Muted() { bool m = false; Ep().GetMute(out m); return m; }
+  public static void Set(float v) { Ep().SetMasterVolumeLevelScalar(Math.Max(0f, Math.Min(1f, v)), Guid.Empty); }
+}
+"@
+  [void][HaloVol]::Get(); $volOk = $true
+} catch { }
+$lastVol = ''
+
 $mgr = Await ([Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager]::RequestAsync()) `
              ([Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager])
 
@@ -104,6 +140,7 @@ while ($true) {
     if ($null -eq $cmd) { exit 0 }
     if ($cmd.StartsWith('lockimg ')) { Set-LockImage $cmd.Substring(8) }
     elseif ($cmd.StartsWith('lockbackup ')) { Save-LockImage $cmd.Substring(11) }
+    elseif ($cmd.StartsWith('vol ')) { if ($volOk) { try { [HaloVol]::Set([float]$cmd.Substring(4) / 100) } catch { } } }
     elseif ($session) {
       try {
         $parts = $cmd.Trim().Split(' ')
@@ -116,6 +153,14 @@ while ($true) {
       } catch { }
     }
     $pending = $stdin.ReadLineAsync()
+  }
+
+  if ($volOk) {
+    try {
+      $v = [math]::Round([HaloVol]::Get() * 100); $mu = [HaloVol]::Muted()
+      $vk = "$v|$mu"
+      if ($vk -ne $lastVol) { $lastVol = $vk; Out-Json @{ type = 'vol'; v = $v; mute = $mu } }
+    } catch { }
   }
 
   if ($null -eq $session) {

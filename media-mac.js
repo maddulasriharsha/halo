@@ -103,6 +103,20 @@ function cmd(c) {
   if (js) osa(js);
 }
 
-function stop() { clearInterval(timer); }
+// System volume: for the island's volume display and the sleep timer's fade-out.
+let volTimer = null, lastVol = '';
+function startVolume(onVol) {
+  const poll = async () => {
+    const out = await osa('set s to get volume settings\nreturn (output volume of s as text) & "|" & (output muted of s as text)', 'AppleScript');
+    if (!out || out === lastVol) return;
+    lastVol = out;
+    const [v, m] = out.split('|');
+    if (v !== 'missing value') onVol({ type: 'vol', v: +v, mute: m === 'true' });
+  };
+  poll(); volTimer = setInterval(poll, 700);
+}
+function setVolume(v) { osa(`set volume output volume ${Math.max(0, Math.min(100, Math.round(v)))}`, 'AppleScript'); }
 
-module.exports = { start, cmd, stop };
+function stop() { clearInterval(timer); clearInterval(volTimer); }
+
+module.exports = { start, cmd, stop, startVolume, setVolume };

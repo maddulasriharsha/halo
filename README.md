@@ -50,7 +50,7 @@ Everything works on Mac except the beat effects, which need a newer macOS method
   - Terminal: lyrics typed out like code, from the top of the screen
   - Spotlight: one word at a time over the album cover. The word being sung is big, the last one sits above it, the next waits below in italics, and a glass lens drifts across the picture
 - **Desktop**: Turntable and Sleeve.
-- **Lock view** (Ctrl+Alt+L, or after 2 min idle while music plays): big clock and a small Liquid Glass player. Turn on "Wallpaper behind Lock view" in Settings for your desktop picture behind it, like the Mac lock screen (on by default on Mac).
+- **Lock view** (Ctrl+Alt+L): big clock and a small Liquid Glass player. Turn on "Wallpaper behind Lock view" in Settings for your desktop picture behind it, like the Mac lock screen. On Mac it can also open by itself when idle (Settings); on Windows it never opens by itself.
 - **Windows lock screen picture**: the album cover and song name on your real lock screen (Win+L), changing every song.
   Your original picture is saved first; Settings → Restore it puts it back.
 - **Mac lock screen player** (experimental): when you lock the Mac, a glass card with the cover, song, live lyric line and play/pause appears on the real lock screen. Turn it off in Settings → Lock screen. Try it with the tray menu → "Preview lock-screen player".
@@ -63,6 +63,14 @@ Everything works on Mac except the beat effects, which need a newer macOS method
   or Ctrl+Alt+[ / Ctrl+Alt+] anywhere. Halo remembers it per song. Settings → All songs shifts every song (Bluetooth lag).
 - **Wrong lyrics?** Tray → Wrong lyrics? Search again (or the same button in Settings). Found lyrics are saved, so
   songs you've played before show them instantly.
+- **Control bar** in the full-screen views: play, pause, seek, share, window and close, sliding up when the mouse moves (or always, or off). F switches between full screen and a window; Esc can need two presses, so a stray press doesn't close the lyrics.
+- **Lyrics in English letters or translated**: Telugu, Hindi, Tamil, Kannada, Malayalam, Bengali, Punjabi, Gujarati and Odia lyrics in English letters, either instead of the original or under it, or a translation (Google Translate) under each line.
+- **Share a lyric**: press S (or the share button) for a picture of the line being sung on the album cover, as a story, square or wide picture. Saved in Pictures › Halo and copied, ready to paste.
+- **Desktop widget**: a small glass player with the lyric line that sits on your desktop (or on top of everything). Drag it anywhere.
+- **Island alerts**: volume when you change it, charging / unplugged / low battery, and timer countdowns.
+- **Timer and sleep timer**: a timer that counts down in the island, and a sleep timer that fades the music out and pauses it after 15–90 minutes or at the end of the song.
+- **Updates**: on Windows, new versions download in the background and install when you quit Halo. On Mac, Halo tells you when a new version is out.
+- **Spotlight backgrounds**: album cover, desktop picture, your own picture, or pitch black.
 - **Settings window** (tray → Settings…, or ⚙ on the island): colours, lyric size, Lens style, glass, background,
   beat, timing, island and full-screen screen (multi-monitor), lock screen, start with Windows.
 

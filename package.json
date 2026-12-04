@@ -1,6 +1,6 @@
 {
   "name": "halo",
-  "version": "1.0.2",
+  "version": "1.1.0",
   "description": "Now-playing island and word-by-word lyrics for Spotify and Apple Music on Windows",
   "main": "main.js",
   "private": true,
@@ -21,6 +21,7 @@
       "preload.js",
       "shared.js",
       "lyrics.js",
+      "translit.js",
       "media.ps1",
       "media-mac.js",
       "island.html",
@@ -67,9 +68,17 @@
       "title": "Halo",
       "artifactName": "${productName}-${version}-${arch}.${ext}"
     },
-    "afterPack": "build/adhoc-sign.js"
+    "afterPack": "build/adhoc-sign.js",
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "maddulasriharsha",
+        "repo": "halo"
+      }
+    ]
   },
   "dependencies": {
+    "electron-updater": "^6.8.11",
     "koffi": "^2.16.4"
   },
   "author": "Sriharsha"

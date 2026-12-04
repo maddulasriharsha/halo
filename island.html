@@ -89,6 +89,26 @@
   body.notch .expand { padding-top: calc(14px + var(--nh)); }
   body.notch .fullv { padding-top: calc(16px + var(--nh)); }
   body.notch #glass, body.notch #glasstint { display: none !important; }
+
+  /* ---------- live alerts: volume, timer done, battery (Settings → Island) ---------- */
+  .live { position: absolute; inset: 0; display: flex; align-items: center; gap: 10px; padding: 0 16px; box-sizing: border-box; opacity: 0; pointer-events: none; transition: opacity .2s; }
+  #pill.alerting { width: 300px; height: 40px; border-radius: 22px; opacity: 1; }
+  #pill.alerting .compact, #pill.alerting .expand, #pill.alerting .fullv { opacity: 0 !important; pointer-events: none !important; }
+  #pill.alerting .live { opacity: 1; transition-delay: .12s; }
+  .live .ic { width: 20px; height: 20px; flex: none; display: grid; place-items: center; }
+  .live .ic svg { width: 18px; height: 18px; fill: var(--lc, #fff); }
+  .live .tx { font-size: 13px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .live .lb { flex: 1; height: 5px; border-radius: 3px; background: rgba(255,255,255,.18); overflow: hidden; }
+  .live .lb b { display: block; height: 100%; background: var(--lc, #fff); border-radius: 3px; transition: width .15s; }
+  .live .lb:empty, .live .lb.none { display: none; }
+  .live .val { font-size: 12px; font-variant-numeric: tabular-nums; opacity: .8; min-width: 28px; text-align: right; }
+  body.notch #pill.alerting { width: calc(var(--nw) + 150px); height: calc(var(--nh) + 34px); border-radius: 0 0 22px 22px; }
+  body.notch .live { padding-top: var(--nh); }
+  #pill.alerting.ding { animation: ding .5s ease 3; }
+  @keyframes ding { 50% { box-shadow: 0 0 0 3px var(--lc, #fff), 0 6px 24px rgba(0,0,0,.45); } }
+  /* timer / sleep timer countdown in the small island */
+  .tmr { font-size: 11.5px; font-weight: 600; font-variant-numeric: tabular-nums; opacity: .85; display: flex; gap: 8px; margin-left: auto; margin-right: 8px; }
+  .tmr:empty { display: none; }
 </style>
 </head>
 <body>
@@ -96,8 +116,10 @@
   <canvas id="glass"></canvas><div id="glasstint"></div>
   <div class="compact">
     <div class="disc" id="disc"></div>
+    <span class="tmr" id="tmr"></span>
     <div class="bars" id="bars"><i></i><i></i><i></i><i></i></div>
   </div>
+  <div class="live" id="live"><div class="ic" id="liveIc"></div><div class="tx" id="liveTx"></div><div class="lb" id="liveBar"><b></b></div><div class="val" id="liveVal"></div></div>
 
   <div class="expand">
     <div class="row">
@@ -153,13 +175,20 @@ function setMode(m) {
   pill.classList.toggle('full', m === 'full');
 }
 
+// How easily it opens (Settings): 'instant', 'pause' (the pointer has to rest on it a moment) or 'click'.
+let enterTimer = null;
+const openOn = () => (H.s.settings && H.s.settings.islandOpen) || 'pause';
 pill.addEventListener('mouseenter', () => {
   hover = true; clearTimeout(leaveTimer); window.halo.islandMouse(true);
-  if (mode === 'compact') setMode('expanded');
+  const how = openOn();
+  if (mode !== 'compact' || how === 'click') return;
+  clearTimeout(enterTimer);
+  if (how === 'instant') setMode('expanded');
+  else enterTimer = setTimeout(() => { if (hover && mode === 'compact') setMode('expanded'); }, 450);
 });
 pill.addEventListener('mouseleave', () => {
   if (drag) return;
-  hover = false; window.halo.islandMouse(false);
+  hover = false; window.halo.islandMouse(false); clearTimeout(enterTimer);
   leaveTimer = setTimeout(() => setMode('compact'), mode === 'full' ? 900 : 250);
 });
 // Drag the island anywhere (a short press is still a click).
@@ -190,7 +219,7 @@ pill.addEventListener('click', (e) => {
   if (stage) { window.halo.openStage(stage.dataset.stage); return; }
   if (e.target.closest('[data-settings]')) { window.halo.openSettings(); return; }
   if (e.target.closest('#seek')) return;
-  setMode(mode === 'full' ? 'expanded' : 'full');
+  setMode(mode === 'compact' ? 'expanded' : mode === 'full' ? 'expanded' : 'full');
 });
 $('seek').addEventListener('click', (e) => {
   const r = e.currentTarget.getBoundingClientRect(), t = H.s.track;
@@ -206,7 +235,8 @@ if (window.halo.islandShape) { window.halo.islandShape().then(setShape); window.
 
 H.on((s) => {
   const t = s.track;
-  pill.classList.toggle('hidden', !t);
+  const tm = s.timers || {};
+  pill.classList.toggle('hidden', !t && !(tm.timerEnd && islandTimerOn()) && !pill.classList.contains('alerting'));
   pill.classList.toggle('playing', !!s.playing);
   $('pp').innerHTML = s.playing ? PAUSE : PLAY;
   if (!t) return;
@@ -228,9 +258,62 @@ H.on((s) => {
   offKey = t.key; lastOff = off;
   $('dur').textContent = H.fmt(t.dur);
   if (t.key !== lastKey) { // new song: peek open for a few seconds like a live activity
-    lastKey = t.key; peekUntil = Date.now() + 4000; pill.classList.add('peek');
+    const first = lastKey === null; lastKey = t.key;
+    if (!first && s.settings && s.settings.songPeek) { peekUntil = Date.now() + 4000; pill.classList.add('peek'); }
   }
 });
+
+// ---- live alerts ----
+const ICONS = {
+  vol: '<svg viewBox="0 0 24 24"><path d="M4 9h4l5-4v14l-5-4H4zm12.5 3a4.5 4.5 0 0 0-2.5-4v8a4.5 4.5 0 0 0 2.5-4zM14 3.2v2.1a7 7 0 0 1 0 13.4v2.1a9 9 0 0 0 0-17.6z"/></svg>',
+  mute: '<svg viewBox="0 0 24 24"><path d="M4 9h4l5-4v14l-5-4H4zm12.6 3 2.4-2.4-1.4-1.4-2.4 2.4-2.4-2.4-1.4 1.4 2.4 2.4-2.4 2.4 1.4 1.4 2.4-2.4 2.4 2.4 1.4-1.4z"/></svg>',
+  timer: '<svg viewBox="0 0 24 24"><path d="M9 2h6v2H9zm3 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16zm1 8.6V9h-2v6.4l4 2.3 1-1.7z"/></svg>',
+  bolt: '<svg viewBox="0 0 24 24"><path d="M13 2 4 14h6l-1 8 9-12h-6z"/></svg>',
+  batt: '<svg viewBox="0 0 24 24"><path d="M3 8h15v8H3zm-1-2a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h17a1 1 0 0 0 1-1V7a1 1 0 0 0-1-1zm20 4v4h1v-4z"/></svg>',
+};
+let alertTimer = null;
+function showAlert({ icon, text, bar = null, val = '', color = '#fff', ms = 1600, ding = false }) {
+  $('liveIc').innerHTML = ICONS[icon] || '';
+  $('liveTx').textContent = text;
+  $('liveBar').classList.toggle('none', bar === null);
+  if (bar !== null) $('liveBar').firstChild.style.width = Math.round(bar * 100) + '%';
+  $('liveVal').textContent = val;
+  pill.style.setProperty('--lc', color);
+  pill.classList.remove('hidden'); pill.classList.add('alerting'); pill.classList.toggle('ding', ding);
+  clearTimeout(alertTimer);
+  alertTimer = setTimeout(() => { pill.classList.remove('alerting', 'ding'); H.emit(); }, ms);
+}
+const setting = (k) => H.s.settings && H.s.settings[k] !== false;
+const islandTimerOn = () => setting('islandTimer');
+if (window.halo.onIslandEvent) window.halo.onIslandEvent((e) => {
+  if (e.kind === 'volume' && setting('volumeHud')) showAlert({ icon: e.mute || e.v === 0 ? 'mute' : 'vol', text: e.mute ? 'Muted' : 'Volume', bar: e.mute ? 0 : e.v / 100, val: e.mute ? '' : String(e.v) });
+  if (e.kind === 'timer-done') showAlert({ icon: 'timer', text: `Timer done · ${e.mins} min`, color: H.accent(), ms: 7000, ding: true });
+});
+// battery: plugged in / unplugged, low, full (laptops only; a desktop PC never sends these)
+if (navigator.getBattery) navigator.getBattery().then((b) => {
+  let lowShown = false;
+  const pct = () => Math.round(b.level * 100) + '%';
+  b.addEventListener('chargingchange', () => {
+    if (!setting('batteryAlert')) return;
+    showAlert(b.charging ? { icon: 'bolt', text: 'Charging', bar: b.level, val: pct(), color: '#30d158', ms: 2600 } : { icon: 'batt', text: 'On battery', bar: b.level, val: pct(), color: b.level <= .2 ? '#ff453a' : '#fff', ms: 2200 });
+    if (b.charging) lowShown = false;
+  });
+  b.addEventListener('levelchange', () => {
+    if (!setting('batteryAlert')) return;
+    if (!b.charging && b.level <= .2 && !lowShown) { lowShown = true; showAlert({ icon: 'batt', text: 'Low battery', bar: b.level, val: pct(), color: '#ff453a', ms: 4000, ding: true }); }
+    if (b.charging && b.level >= 1) showAlert({ icon: 'bolt', text: 'Fully charged', bar: 1, val: '100%', color: '#30d158', ms: 2600 });
+  });
+}).catch(() => { });
+// countdowns in the small island
+function fmtLeft(ms) { const sec = Math.max(0, Math.ceil(ms / 1000)), m = Math.floor(sec / 60); return m >= 60 ? `${Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')}h` : `${m}:${String(sec % 60).padStart(2, '0')}`; }
+setInterval(() => {
+  const tm = H.s.timers || {}, now = Date.now(), parts = [];
+  if (islandTimerOn() && tm.timerEnd > now) parts.push('⏱ ' + fmtLeft(tm.timerEnd - now));
+  if (islandTimerOn() && tm.sleepEnd > now) parts.push('☾ ' + Math.ceil((tm.sleepEnd - now) / 60000) + 'm');
+  if (islandTimerOn() && tm.sleepSong) parts.push('☾ song');
+  const txt = parts.join('  ');
+  if ($('tmr').textContent !== txt) $('tmr').textContent = txt;
+}, 500);
 
 // ---- Windows lock screen picture: blurred cover background, sharp cover, song name ----
 let lockSent = null;
