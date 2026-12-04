@@ -1,0 +1,329 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'">
+<style>
+  :root { --a: #8a5cff; --b: #ff5fa2; --bg: #120a1f; --accent: #8a5cff; }
+  html, body { margin: 0; height: 100%; background: transparent; overflow: hidden; user-select: none;
+    font-family: "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif; color: #fff; }
+  #pill {
+    position: absolute; top: 6px; left: 50%; transform: translateX(-50%);
+    width: 230px; height: 36px; border-radius: 20px; background: #000;
+    box-shadow: 0 6px 24px rgba(0,0,0,.45), inset 0 0 0 1px rgba(255,255,255,.06);
+    transition: width .45s cubic-bezier(.32,1.4,.5,1), height .45s cubic-bezier(.32,1.4,.5,1), border-radius .45s, opacity .3s;
+    overflow: hidden; cursor: default;
+  }
+  #pill.hidden { opacity: 0; width: 120px; pointer-events: none; }
+  #pill.peek, #pill.expanded { width: 450px; height: 96px; border-radius: 30px; }
+  #pill.full { width: 490px; height: 252px; border-radius: 36px; }
+  /* glass rim on the open player (the desktop behind a see-through window can't be bent, so this is the look without the refraction) */
+  #pill.full.glassy { background: linear-gradient(160deg, rgba(48,48,56,.92), rgba(8,8,10,.94) 55%);
+    box-shadow: 0 10px 40px rgba(0,0,0,.5), inset 0 1.5px 1px rgba(255,255,255,.55), inset 0 -1px 1px rgba(255,255,255,.18), inset 0 0 0 1px rgba(255,255,255,.12), inset 0 0 30px rgba(255,255,255,.06); }
+
+  /* see-through glass: a blurred live picture of whatever is behind the island */
+  #glass, #glasstint { position: absolute; display: none; pointer-events: none; }
+  #glass { left: -24px; top: -24px; width: calc(100% + 48px); height: calc(100% + 48px); filter: blur(10px) saturate(1.8) brightness(1.05); }
+  #glasstint { inset: 0; background: linear-gradient(165deg, rgba(60,60,70,.30), rgba(0,0,0,.50) 60%); }
+  #pill.seethru, #pill.full.glassy.seethru { background: rgba(0,0,0,.15);
+    box-shadow: 0 10px 34px rgba(0,0,0,.35), inset 0 1.5px 1px rgba(255,255,255,.5), inset 0 -1px 1px rgba(255,255,255,.15), inset 0 0 0 1px rgba(255,255,255,.14); }
+  #pill.seethru #glass, #pill.seethru #glasstint { display: block; }
+  #pill.seethru .title, #pill.seethru .artist, #pill.seethru .src { text-shadow: 0 1px 8px rgba(0,0,0,.6); }
+
+  /* compact */
+  .compact { position: absolute; inset: 0; display: flex; align-items: center; justify-content: space-between; padding: 0 8px; transition: opacity .2s; }
+  #pill:not(.compact-mode) .compact, #pill.peek .compact { opacity: 0; pointer-events: none; }
+  .disc { width: 24px; height: 24px; border-radius: 50%; background: #222 center/cover; animation: spin 6s linear infinite; animation-play-state: paused;
+    box-shadow: 0 0 0 1px rgba(255,255,255,.1); }
+  .playing .disc { animation-play-state: running; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .bars { display: flex; gap: 2px; align-items: flex-end; height: 14px; margin-right: 4px; }
+  .bars i { width: 3px; height: 4px; border-radius: 2px; background: var(--accent); transition: height .12s; }
+
+  /* expanded */
+  .expand { position: absolute; inset: 0; padding: 14px 18px; box-sizing: border-box; opacity: 0; transition: opacity .25s .1s; pointer-events: none; }
+  #pill.peek .expand, #pill.expanded .expand { opacity: 1; pointer-events: auto; }
+  .row { display: flex; gap: 12px; align-items: center; }
+  .cover { width: 46px; height: 46px; border-radius: 12px; background: #222 center/cover; flex: none; }
+  .meta { min-width: 0; flex: 1; }
+  .title { font-weight: 600; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .artist { font-size: 12px; opacity: .6; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .line { margin-top: 8px; font-size: 14px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; height: 20px; }
+  .w { background: linear-gradient(90deg, var(--accent) var(--p, 0%), rgba(255,255,255,.35) var(--p, 0%));
+       -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .msg { opacity: .5; font-weight: 400; }
+
+  /* full */
+  .fullv { position: absolute; inset: 0; padding: 18px 22px; box-sizing: border-box; opacity: 0; transition: opacity .25s .15s; pointer-events: none; }
+  #pill.full .fullv { opacity: 1; pointer-events: auto; }
+  #pill.full .expand { opacity: 0; pointer-events: none; }
+  .fullv .cover { width: 72px; height: 72px; border-radius: 16px; }
+  .fullv .title { font-size: 17px; }
+  .fullv .line { font-size: 15px; margin-top: 12px; text-align: center; }
+  .prog { display: flex; align-items: center; gap: 10px; margin-top: 12px; font-size: 11px; opacity: .8; font-variant-numeric: tabular-nums; }
+  .track { flex: 1; height: 5px; border-radius: 3px; background: rgba(255,255,255,.18); position: relative; cursor: pointer; }
+  .track b { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 3px; background: var(--accent); }
+  .ctrls { display: flex; gap: 6px; align-items: center; }
+  .btn { width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; cursor: pointer; transition: background .15s; }
+  .btn:hover { background: rgba(255,255,255,.12); }
+  .btn svg { width: 18px; height: 18px; fill: #fff; }
+  .btn.big svg { width: 24px; height: 24px; }
+  .chips { display: flex; gap: 4px; margin-top: 12px; justify-content: center; }
+  #styles .chip { font-size: 10.5px; padding: 4px 7px; white-space: nowrap; }
+  .chip.on { background: var(--accent); color: #000; }
+  #pill.dragging { cursor: grabbing; }
+  .chip { font-size: 11px; padding: 4px 10px; border-radius: 10px; background: rgba(255,255,255,.1); cursor: pointer; }
+  .chip:hover { background: rgba(255,255,255,.2); }
+  .src { font-size: 10px; opacity: .45; margin-left: auto; }
+
+  /* ---------- MacBook notch: the island grows out of the notch, like the Dynamic Island ---------- */
+  body.notch { --nh: 37px; --nw: 204px; }
+  body.notch #pill { top: 0; background: #000 !important; border-radius: 0 0 22px 22px;
+    box-shadow: 0 8px 28px rgba(0,0,0,.4) !important; }
+  body.notch #pill.compact-mode { width: calc(var(--nw) + 96px); height: var(--nh); border-radius: 0 0 14px 14px; }
+  body.notch #pill.hidden { width: var(--nw); height: var(--nh); opacity: 0; }
+  body.notch #pill.peek, body.notch #pill.expanded { width: 450px; height: calc(96px + var(--nh)); border-radius: 0 0 32px 32px; }
+  body.notch #pill.full { width: 490px; height: calc(252px + var(--nh)); border-radius: 0 0 38px 38px; }
+  body.notch .compact { padding: 0 12px; }
+  body.notch .disc { width: 22px; height: 22px; border-radius: 6px; animation: none; }   /* album art left of the notch */
+  body.notch .expand { padding-top: calc(14px + var(--nh)); }
+  body.notch .fullv { padding-top: calc(16px + var(--nh)); }
+  body.notch #glass, body.notch #glasstint { display: none !important; }
+</style>
+</head>
+<body>
+<div id="pill" class="hidden compact-mode">
+  <canvas id="glass"></canvas><div id="glasstint"></div>
+  <div class="compact">
+    <div class="disc" id="disc"></div>
+    <div class="bars" id="bars"><i></i><i></i><i></i><i></i></div>
+  </div>
+
+  <div class="expand">
+    <div class="row">
+      <div class="cover" id="cover1"></div>
+      <div class="meta"><div class="title" id="title1"></div><div class="artist" id="artist1"></div></div>
+      <div class="bars" id="bars2"><i></i><i></i><i></i><i></i></div>
+    </div>
+  </div>
+
+  <div class="fullv">
+    <div class="row">
+      <div class="cover" id="cover2"></div>
+      <div class="meta">
+        <div class="title" id="title2"></div><div class="artist" id="artist2"></div>
+        <div class="row" style="margin-top:6px">
+          <span class="src" id="src"></span>
+        </div>
+      </div>
+      <div class="ctrls">
+        <div class="btn" data-cmd="prev"><svg viewBox="0 0 24 24"><path d="M6 6h2v12H6zm3.5 6 8.5 6V6z"/></svg></div>
+        <div class="btn big" data-cmd="toggle" id="pp"></div>
+        <div class="btn" data-cmd="next"><svg viewBox="0 0 24 24"><path d="M16 6h2v12h-2zM6 18l8.5-6L6 6z"/></svg></div>
+      </div>
+    </div>
+    <div class="prog"><span id="cur">0:00</span><div class="track" id="seek"><b id="fill"></b></div><span id="dur">0:00</span></div>
+    <div class="line" id="line2"></div>
+    <div class="chips" id="styles">
+      <div class="chip" data-stage="karaoke">Flow</div><div class="chip" data-stage="stars">Stars</div>
+      <div class="chip" data-stage="lens">Lens</div><div class="chip" data-stage="terminal">Terminal</div><div class="chip" data-stage="word">Spotlight</div>
+      <div class="chip" data-stage="turntable">Turntable</div><div class="chip" data-stage="sleeve">Sleeve</div>
+      <div class="chip" data-stage="lock">Lock</div>
+      <div class="chip" data-stage="lens-liquid">◐ Glass</div>
+      <div class="chip" data-settings="1" title="Settings">⚙</div>
+    </div>
+  </div>
+</div>
+
+<script src="shared.js"></script>
+<script>
+const $ = (id) => document.getElementById(id);
+const pill = $('pill');
+const PLAY = '<svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>';
+const PAUSE = '<svg viewBox="0 0 24 24"><path d="M6 5h4v14H6zm8 0h4v14h-4z"/></svg>';
+let mode = 'compact', hover = false, peekUntil = 0, lastKey = null, leaveTimer = null;
+
+// The expanded view also shows the lyric line, inserted under the title row.
+document.querySelector('.expand').insertAdjacentHTML('beforeend', '<div class="line" id="line1"></div>');
+
+function setMode(m) {
+  mode = m;
+  pill.classList.toggle('compact-mode', m === 'compact');
+  pill.classList.toggle('expanded', m === 'expanded');
+  pill.classList.toggle('full', m === 'full');
+}
+
+pill.addEventListener('mouseenter', () => {
+  hover = true; clearTimeout(leaveTimer); window.halo.islandMouse(true);
+  if (mode === 'compact') setMode('expanded');
+});
+pill.addEventListener('mouseleave', () => {
+  if (drag) return;
+  hover = false; window.halo.islandMouse(false);
+  leaveTimer = setTimeout(() => setMode('compact'), mode === 'full' ? 900 : 250);
+});
+// Drag the island anywhere (a short press is still a click).
+let drag = null, justDragged = false;
+pill.addEventListener('pointerdown', (e) => {
+  if (e.button !== 0 || e.target.closest('[data-cmd],[data-stage],[data-settings],#seek')) return;
+  drag = { x: e.screenX, y: e.screenY, moved: false };
+  pill.setPointerCapture(e.pointerId);
+  window.halo.islandDrag('start');
+});
+pill.addEventListener('pointermove', (e) => {
+  if (!drag) return;
+  const dx = e.screenX - drag.x, dy = e.screenY - drag.y;
+  if (!drag.moved && Math.hypot(dx, dy) < 5) return;
+  drag.moved = true; pill.classList.add('dragging');
+  window.halo.islandDrag('move', dx, dy);
+});
+pill.addEventListener('pointerup', () => {
+  if (!drag) return;
+  justDragged = drag.moved; drag = null; pill.classList.remove('dragging');
+  window.halo.islandDrag('end');
+  glass.refresh();
+});
+pill.addEventListener('click', (e) => {
+  if (justDragged) { justDragged = false; return; }
+  const cmd = e.target.closest('[data-cmd]'), stage = e.target.closest('[data-stage]');
+  if (cmd) { window.halo.cmd(cmd.dataset.cmd); return; }
+  if (stage) { window.halo.openStage(stage.dataset.stage); return; }
+  if (e.target.closest('[data-settings]')) { window.halo.openSettings(); return; }
+  if (e.target.closest('#seek')) return;
+  setMode(mode === 'full' ? 'expanded' : 'full');
+});
+$('seek').addEventListener('click', (e) => {
+  const r = e.currentTarget.getBoundingClientRect(), t = H.s.track;
+  if (t && t.dur) window.halo.cmd('seek ' + Math.round((e.clientX - r.left) / r.width * t.dur));
+});
+
+// MacBook notch (the main app says whether the screen has one and how tall the menu bar is)
+function setShape(sh) {
+  document.body.classList.toggle('notch', !!(sh && sh.notch));
+  if (sh && sh.height) document.body.style.setProperty('--nh', sh.height + 'px');
+}
+if (window.halo.islandShape) { window.halo.islandShape().then(setShape); window.halo.onIslandShape(setShape); }
+
+H.on((s) => {
+  const t = s.track;
+  pill.classList.toggle('hidden', !t);
+  pill.classList.toggle('playing', !!s.playing);
+  $('pp').innerHTML = s.playing ? PAUSE : PLAY;
+  if (!t) return;
+  const bg = t.cover ? `url("${t.cover}")` : '';
+  for (const id of ['disc', 'cover1', 'cover2']) $(id).style.backgroundImage = bg;
+  $('title1').textContent = $('title2').textContent = t.title;
+  $('artist1').textContent = $('artist2').textContent = t.artist;
+  $('src').textContent = t.app;
+  const cur = s.settings && s.settings.stageMode;
+  const lensSt = s.settings && s.settings.lensStyle;
+  document.querySelectorAll('#styles .chip').forEach(c => c.classList.toggle('on',
+    c.dataset.stage === 'lens-liquid' ? cur === 'lens' && lensSt === 'liquid' : c.dataset.stage === cur && !(cur === 'lens' && lensSt === 'liquid')));
+  pill.classList.toggle('glassy', !s.settings || s.settings.glassPanels !== false);
+  if (s.settings && s.settings.beat !== false) H.startBeat();
+  glass.set(!!(s.settings && s.settings.realGlass !== false) && window.halo.platform !== 'darwin'); // Mac: no screen capture for the island
+  // timing fix feedback (Ctrl+Alt+[ / ])
+  const off = H.offset();
+  if (t.key === offKey && off !== lastOff) { note = off === 0 ? 'Lyrics timing reset' : `Lyrics ${off > 0 ? 'sooner' : 'later'} by ${Math.abs(off / 1000).toFixed(2)} s`; noteUntil = Date.now() + 1800; peekUntil = noteUntil; pill.classList.add('peek'); renderedLine = -9; }
+  offKey = t.key; lastOff = off;
+  $('dur').textContent = H.fmt(t.dur);
+  if (t.key !== lastKey) { // new song: peek open for a few seconds like a live activity
+    lastKey = t.key; peekUntil = Date.now() + 4000; pill.classList.add('peek');
+  }
+});
+
+// ---- Windows lock screen picture: blurred cover background, sharp cover, song name ----
+let lockSent = null;
+H.on((s) => {
+  const t = s.track, on = s.settings && s.settings.lockCover;
+  const k = t && t.cover ? t.key + '|' + on : null;
+  if (!k || k === lockSent) return;
+  lockSent = k;
+  if (on) composeLock(t).then(data => window.halo.lockImage(t.key, data));
+});
+function composeLock(t) {
+  return new Promise((res) => {
+    const img = new Image();
+    img.onload = () => {
+      const W = 1920, Hh = 1080, c = document.createElement('canvas'); c.width = W; c.height = Hh;
+      const x = c.getContext('2d');
+      x.filter = 'blur(60px) saturate(1.5) brightness(.55)';
+      x.drawImage(img, -150, -(W + 300 - Hh) / 2 - 150, W + 300, W + 300);
+      x.filter = 'none';
+      const g = x.createLinearGradient(0, 0, 0, Hh); g.addColorStop(0, 'rgba(0,0,0,.15)'); g.addColorStop(1, 'rgba(0,0,0,.45)');
+      x.fillStyle = g; x.fillRect(0, 0, W, Hh);
+      // cover sits below the Windows clock, with rounded corners and a shadow
+      const S = 400, cx = (W - S) / 2, cy = 430;
+      x.save(); x.shadowColor = 'rgba(0,0,0,.55)'; x.shadowBlur = 60; x.shadowOffsetY = 24;
+      x.beginPath(); x.roundRect(cx, cy, S, S, 28); x.fillStyle = '#000'; x.fill(); x.restore();
+      x.save(); x.beginPath(); x.roundRect(cx, cy, S, S, 28); x.clip(); x.drawImage(img, cx, cy, S, S); x.restore();
+      x.textAlign = 'center'; x.fillStyle = '#fff';
+      x.font = '700 40px "Segoe UI Variable Display", "Segoe UI"'; x.fillText(t.title, W / 2, cy + S + 70, 1400);
+      x.globalAlpha = .75; x.font = '400 26px "Segoe UI Variable Display", "Segoe UI"'; x.fillText(t.artist, W / 2, cy + S + 112, 1400);
+      res(c.toDataURL('image/jpeg', 0.92));
+    };
+    img.src = t.cover;
+  });
+}
+
+let renderedLine = -2, renderedFor = null, note = '', noteUntil = 0, offKey = null, lastOff = 0;
+function renderLine(el, idx) {
+  const L = H.lines();
+  const line = L[idx];
+  if (Date.now() < noteUntil) { el.innerHTML = `<span class="msg" style="opacity:.9">${note}</span>`; return; }
+  if (!line) { el.innerHTML = `<span class="msg">${H.lyricMessage() || (idx < 0 && L.length ? '♪' : '')}</span>`; return; }
+  if (line.gap) { el.innerHTML = '<span class="msg">♪</span>'; return; }
+  el.innerHTML = line.words.map((w, i) => `<span class="w" data-i="${i}">${w.w.replace(/</g, '&lt;')}</span>`).join(' ');
+}
+
+function frame() {
+  const p = H.pos();
+  document.documentElement.style.setProperty('--accent', H.accent());
+  if (pill.classList.contains('peek') && Date.now() > peekUntil) pill.classList.remove('peek');
+
+  const idx = H.lineIndex(p);
+  const key = (H.s.track && H.s.track.key) + H.s.lyrics.status;
+  if (idx !== renderedLine || key !== renderedFor || (noteUntil && Date.now() > noteUntil)) {
+    if (noteUntil && Date.now() > noteUntil) noteUntil = 0;
+    renderedLine = idx; renderedFor = key;
+    renderLine($('line1'), idx); renderLine($('line2'), idx);
+  }
+  const line = H.lines()[idx];
+  if (line && line.words.length) {
+    for (const el of document.querySelectorAll('.w')) {
+      el.style.setProperty('--p', (H.wordProgress(line.words[+el.dataset.i], p) * 100).toFixed(1) + '%');
+    }
+  }
+  const t = H.s.track;
+  const rp = H.rawPos();
+  if (t && t.dur) { $('fill').style.width = (rp / t.dur * 100) + '%'; $('cur').textContent = H.fmt(rp); }
+
+  // little equaliser
+  const now = performance.now() / 1000;
+  for (const bars of [$('bars'), $('bars2')]) [...bars.children].forEach((b, i) => {
+    const real = H.bins && H._beatOn ? H.bins[[2, 6, 14, 30][i]] / 255 : null; // real levels when beat detection is on
+    const h = !H.s.playing ? 4 : real != null ? 3 + real * 11 : 4 + Math.abs(Math.sin(now * (3 + i * 1.7) + i)) * 10;
+    b.style.height = h + 'px';
+  });
+  drawGlass();
+  requestAnimationFrame(frame);
+}
+
+// ---- see-through glass ----
+const glass = H.seeThrough({ maxWidth: 800, fps: 24 });
+const glassCv = $('glass');
+function drawGlass() {
+  const on = glass.live && !pill.classList.contains('hidden');
+  pill.classList.toggle('seethru', on);
+  if (!on) return;
+  const r = pill.getBoundingClientRect(), M = 24;
+  const cw = Math.max(1, Math.round((r.width + 2 * M) / 2)), ch = Math.max(1, Math.round((r.height + 2 * M) / 2));
+  if (glassCv.width !== cw) glassCv.width = cw;
+  if (glassCv.height !== ch) glassCv.height = ch;
+  glass.draw(glassCv, window.screenX + r.left - M, window.screenY + r.top - M, r.width + 2 * M, r.height + 2 * M);
+}
+
+H.init().then(() => requestAnimationFrame(frame));
+</script>
+</body>
+</html>

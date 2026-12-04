@@ -1,0 +1,78 @@
+{
+  "name": "halo",
+  "version": "1.0.0",
+  "description": "Now-playing island and word-by-word lyrics for Spotify and Apple Music on Windows",
+  "main": "main.js",
+  "private": true,
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder --win nsis",
+    "dist:mac": "electron-builder --mac"
+  },
+  "devDependencies": {
+    "electron": "^33.0.0",
+    "electron-builder": "^25.1.8"
+  },
+  "build": {
+    "appId": "app.halo.lyrics",
+    "productName": "Halo",
+    "files": [
+      "main.js",
+      "preload.js",
+      "shared.js",
+      "lyrics.js",
+      "media.ps1",
+      "media-mac.js",
+      "island.html",
+      "stage.html",
+      "settings.html",
+      "build/icon.png",
+      "package.json"
+    ],
+    "asarUnpack": [
+      "media.ps1",
+      "node_modules/koffi/**"
+    ],
+    "directories": {
+      "output": "dist"
+    },
+    "win": {
+      "target": "nsis",
+      "icon": "build/icon.png"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "Halo",
+      "runAfterFinish": true
+    },
+    "mac": {
+      "target": [
+        {
+          "target": "dmg",
+          "arch": [
+            "arm64",
+            "x64"
+          ]
+        }
+      ],
+      "category": "public.app-category.music",
+      "icon": "build/icon.png",
+      "identity": null,
+      "extendInfo": {
+        "LSUIElement": true,
+        "NSAppleEventsUsageDescription": "Halo reads which song is playing in Spotify or Apple Music, and controls play, pause and skip."
+      }
+    },
+    "dmg": {
+      "title": "Halo"
+    }
+  },
+  "dependencies": {
+    "koffi": "^2.16.4"
+  },
+  "author": "Sriharsha"
+}

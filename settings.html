@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Halo Settings</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'">
+<style>
+  :root { --a: #8a5cff; }
+  body { margin: 0; background: radial-gradient(circle at 15% 0%, #2a1a4a, #101014 55%); color: #f2f2f5; min-height: 100vh;
+    font: 14px "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; user-select: none; }
+  main { padding: 26px 28px 40px; }
+  h1 { font: 700 24px "Segoe UI Variable Display", "Segoe UI"; margin: 0 0 4px; }
+  .sub { opacity: .55; margin-bottom: 18px; }
+  section { background: rgba(255,255,255,.06); border: 1px solid rgba(255,255,255,.08); border-radius: 16px; padding: 6px 16px; margin-bottom: 14px; }
+  h2 { font-size: 12px; letter-spacing: .08em; text-transform: uppercase; opacity: .5; margin: 18px 4px 8px; font-weight: 600; }
+  .row { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 11px 0; border-bottom: 1px solid rgba(255,255,255,.06); }
+  .row:last-child { border-bottom: 0; }
+  .row small { display: block; opacity: .5; font-size: 12px; margin-top: 2px; }
+  .sw { position: relative; width: 42px; height: 24px; flex: none; }
+  .sw input { display: none; }
+  .sw i { position: absolute; inset: 0; border-radius: 12px; background: rgba(255,255,255,.18); transition: background .2s; cursor: pointer; }
+  .sw i::after { content: ""; position: absolute; left: 3px; top: 3px; width: 18px; height: 18px; border-radius: 50%; background: #fff; transition: transform .2s; }
+  .sw input:checked + i { background: var(--a); }
+  .sw input:checked + i::after { transform: translateX(18px); }
+  select, input[type=number] { background: rgba(255,255,255,.1); color: #fff; border: 1px solid rgba(255,255,255,.14); border-radius: 8px; padding: 6px 8px; font: inherit; }
+  select option { background: #222; }
+  input[type=range] { width: 180px; accent-color: var(--a); }
+  input[type=color] { width: 40px; height: 30px; border: none; background: none; padding: 0; cursor: pointer; }
+  .seg { display: flex; background: rgba(255,255,255,.08); border-radius: 10px; padding: 3px; }
+  .seg button { border: 0; background: none; color: #fff; padding: 6px 12px; border-radius: 8px; cursor: pointer; font: inherit; opacity: .7; }
+  .seg button.on { background: rgba(255,255,255,.2); opacity: 1; }
+  .btn { border: 0; background: rgba(255,255,255,.12); color: #fff; padding: 7px 14px; border-radius: 9px; cursor: pointer; font: inherit; }
+  .btn:hover { background: rgba(255,255,255,.2); }
+  .offset { display: flex; align-items: center; gap: 8px; font-variant-numeric: tabular-nums; }
+  .offset b { min-width: 70px; text-align: center; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Halo</h1>
+  <div class="sub">Changes apply straight away.</div>
+
+  <h2>Look</h2>
+  <section>
+    <div class="row"><div>Lyric colour<small>Follow the album cover, or pick your own</small></div>
+      <div style="display:flex;gap:10px;align-items:center"><div class="seg" id="colorMode"><button data-v="album">Album</button><button data-v="custom">Custom</button></div><input type="color" id="color"></div></div>
+    <div class="row"><div>Lyric size</div><input type="range" id="textScale" min="0.7" max="1.5" step="0.05"></div>
+    <div class="row"><div>Lens style<small>Press G in Lens to switch</small></div>
+      <div class="seg" id="lensStyle"><button data-v="focus">Focus</button><button data-v="liquid">Liquid Glass</button></div></div>
+    <div class="row"><div>See-through glass<small id="realGlassNote">The island and full-screen views show the windows behind them, blurred. While it's on, Halo doesn't appear in screenshots or screen recordings.</small></div><label class="sw"><input type="checkbox" id="realGlass"><i></i></label></div>
+    <div class="row"><div>Glass card in Flow<small>The glass behind the line being sung. Press G in Flow to switch</small></div><label class="sw"><input type="checkbox" id="flowCard"><i></i></label></div>
+    <div class="row"><div>Glass size<small>Bigger glass around the lyrics in Flow and Lens, for tall scripts. Press - / + in those views</small></div><div class="offset"><input type="range" id="glassSize" min="0.6" max="2.2" step="0.05" style="width:150px"><b id="glassSizeVal">100%</b></div></div>
+    <div class="row"><div>Liquid Glass panels<small>Lock view player and the style bar</small></div><label class="sw"><input type="checkbox" id="glassPanels"><i></i></label></div>
+    <div class="row"><div>Moving background<small>Slow blobs in the album's colours</small></div><label class="sw"><input type="checkbox" id="blobs"><i></i></label></div>
+    <div class="row"><div>Move with the beat<small>Words pulse and the screen edge glows with the music. Listens to your PC's sound; nothing leaves your PC.</small></div><label class="sw"><input type="checkbox" id="beat"><i></i></label></div>
+  </section>
+
+  <h2>Spotlight (key 8)</h2>
+  <section>
+    <div class="row"><div>Background<small>Behind the words and the moving glass. Press B in Spotlight to switch</small></div>
+      <div class="seg" id="wordBg"><button data-v="cover">Album cover</button><button data-v="desktop">Desktop</button><button data-v="custom">Your picture</button></div></div>
+    <div class="row"><div>Your picture<small id="wordBgName">None chosen yet</small></div><button class="btn" id="pickWordBg">Choose picture…</button></div>
+    <div class="row"><div><small style="opacity:.6">Drag a piece of glass to move it, click the picture for a ripple, and a drop of glass follows your mouse.</small></div></div>
+  </section>
+
+  <h2>Lyrics timing</h2>
+  <section>
+    <div class="row"><div id="songName">Current song<small>Lyrics early or late? Fix it for this song</small></div>
+      <div class="offset"><button class="btn" id="later">− later</button><b id="offset">0.00 s</b><button class="btn" id="sooner">sooner +</button><button class="btn" id="reset">Reset</button></div></div>
+    <div class="row"><div>Wrong lyrics for this song?<small>Look them up again</small></div><button class="btn" id="refetch">Search again</button></div>
+    <div class="row"><div>All songs<small>For a lag on every song, e.g. Bluetooth headphones</small></div>
+      <div class="offset"><input type="range" id="globalOffset" min="-1500" max="1500" step="50" style="width:150px"><b id="globalOffsetVal">0.00 s</b></div></div>
+    <div class="row"><div><small style="opacity:.6">Shortcuts: [ and ] in full-screen views, or Ctrl+Alt+[ and Ctrl+Alt+] anywhere. Halo remembers it per song.</small></div></div>
+  </section>
+
+  <h2>Island</h2>
+  <section>
+    <div class="row"><div>Show island</div><label class="sw"><input type="checkbox" id="island"><i></i></label></div>
+    <div class="row" id="notchRow" style="display:none"><div>Wrap around the notch<small>On MacBooks with a notch the island grows out of it, like the Dynamic Island. Drag it away to float it instead</small></div><label class="sw"><input type="checkbox" id="notchIsland"><i></i></label></div>
+    <div class="row"><div>Island screen</div><select id="islandDisplay"></select></div>
+    <div class="row"><div>Position<small>You can also drag the island anywhere</small></div><button class="btn" id="resetIsland">Reset to top centre</button></div>
+  </section>
+
+  <h2>Full-screen views</h2>
+  <section>
+    <div class="row"><div>Screen for full-screen lyrics</div><select id="stageDisplay"></select></div>
+  </section>
+
+  <h2>Lock screen</h2>
+  <section>
+    <div class="row"><div id="lockCoverLabel">Album cover on Windows lock screen<small>Changes with every song</small></div><label class="sw"><input type="checkbox" id="lockCover"><i></i></label></div>
+    <div class="row"><div>Original lock screen picture</div><button class="btn" id="restoreLock">Restore it</button></div>
+    <div class="row"><div>Wallpaper behind Lock view<small>Your desktop picture with a glass player on it, like the Mac lock screen. Off: the album's colours</small></div><label class="sw"><input type="checkbox" id="lockWallpaper"><i></i></label></div>
+    <div class="row"><div>Lock view when idle<small>Halo's full-screen clock and lyrics while music plays</small></div><label class="sw"><input type="checkbox" id="idleLock"><i></i></label></div>
+    <div class="row"><div>Idle time before Lock view</div><div><input type="number" id="idleSeconds" min="15" max="3600" step="15" style="width:80px"> seconds</div></div>
+  </section>
+
+  <h2>System</h2>
+  <section>
+    <div class="row"><div>Start Halo with Windows</div><label class="sw"><input type="checkbox" id="autoStart"><i></i></label></div>
+  </section>
+  <div style="text-align:center;margin-top:22px;font-size:12px;letter-spacing:.08em;opacity:.3">Made by Sriharsha</div>
+</main>
+<script>
+const $ = (id) => document.getElementById(id);
+const set = (k, v) => window.halo.setSetting(k, v);
+let info = null;
+
+function fillDisplays(sel, value) {
+  sel.innerHTML = info.displays.map(d => `<option value="${d.id}">${d.label}</option>`).join('');
+  sel.value = value || (info.displays.find(d => / main$/.test(d.label)) || info.displays[0]).id;
+}
+function render() {
+  const s = info.settings;
+  const custom = s.color && s.color !== 'album';
+  document.querySelectorAll('#colorMode button').forEach(b => b.classList.toggle('on', (b.dataset.v === 'custom') === custom));
+  $('color').value = custom ? s.color : '#8a5cff';
+  $('color').style.visibility = custom ? 'visible' : 'hidden';
+  if (custom) document.documentElement.style.setProperty('--a', s.color);
+  $('textScale').value = s.textScale || 1;
+  document.querySelectorAll('#lensStyle button').forEach(b => b.classList.toggle('on', b.dataset.v === (s.lensStyle || 'focus')));
+  for (const k of ['realGlass', 'flowCard', 'glassPanels', 'blobs', 'beat', 'island', 'lockCover', 'idleLock', 'autoStart', 'lockWallpaper']) $(k).checked = s[k] !== false && !!(s[k] ?? true);
+  $('autoStart').checked = !!s.autoStart;
+  $('lockWallpaper').checked = !!s.lockWallpaper;
+  if (info.platform === 'darwin') { // Windows-only features
+    $('beat').closest('.row').style.display = 'none'; // needs a newer macOS sound-capture API
+    $('realGlassNote').textContent = 'The full-screen views use macOS frosted glass over your windows. The island stays black, like the Dynamic Island.';
+    $('lockCoverLabel').innerHTML = 'Album cover on lock screen<small>Sets it as your desktop picture, which the Mac lock screen shows. Your own picture comes back when you turn this off or quit</small>';
+    $('restoreLock').closest('.row').firstElementChild.textContent = 'Original desktop picture';
+    $('notchRow').style.display = '';
+    $('notchIsland').checked = s.notchIsland !== false;
+    document.querySelector('#autoStart').closest('.row').firstChild.textContent = 'Start Halo when you log in';
+  }
+  $('realGlass').disabled = !info.glassAvailable;
+  if (!info.glassAvailable) $('realGlassNote').textContent = 'Not available on this PC.';
+  $('idleSeconds').value = s.idleSeconds || 120;
+  document.querySelectorAll('#wordBg button').forEach(b => { b.classList.toggle('on', b.dataset.v === (s.wordBg || 'cover')); b.disabled = b.dataset.v === 'custom' && !s.wordBgFile; b.style.opacity = b.disabled ? .35 : ''; });
+  $('wordBgName').textContent = s.wordBgFile ? 'Chosen ✓  (a copy is kept in Halo’s folder)' : 'None chosen yet';
+  $('glassSize').value = s.glassSize || 1;
+  $('glassSizeVal').textContent = Math.round((s.glassSize || 1) * 100) + '%';
+  const go = s.globalOffset || 0;
+  $('globalOffset').value = go;
+  $('globalOffsetVal').textContent = (go > 0 ? '+' : '') + (go / 1000).toFixed(2) + ' s';
+  fillDisplays($('islandDisplay'), s.islandDisplay);
+  fillDisplays($('stageDisplay'), s.stageDisplay);
+  const off = info.track ? ((s.offsets || {})[info.track.key] || 0) : 0;
+  $('offset').textContent = (off > 0 ? '+' : '') + (off / 1000).toFixed(2) + ' s';
+  $('songName').firstChild.textContent = info.track ? `${info.track.title} — ${info.track.artist}` : 'No song playing';
+  for (const id of ['later', 'sooner', 'reset', 'refetch']) $(id).disabled = !info.track;
+}
+async function refresh() { info = await window.halo.getSettingsInfo(); render(); }
+
+document.querySelectorAll('#colorMode button').forEach(b => b.onclick = () => set('color', b.dataset.v === 'album' ? 'album' : $('color').value === '#8a5cff' ? '#ff5fa2' : $('color').value));
+$('color').oninput = (e) => set('color', e.target.value);
+$('textScale').oninput = (e) => set('textScale', +e.target.value);
+document.querySelectorAll('#lensStyle button').forEach(b => b.onclick = () => set('lensStyle', b.dataset.v));
+for (const k of ['realGlass', 'flowCard', 'glassPanels', 'blobs', 'beat', 'island', 'lockCover', 'idleLock', 'autoStart', 'lockWallpaper']) $(k).onchange = (e) => set(k, e.target.checked);
+document.querySelectorAll('#wordBg button').forEach(b => b.onclick = () => set('wordBg', b.dataset.v));
+$('pickWordBg').onclick = () => window.halo.pickWordBg();
+$('notchIsland').onchange = (e) => set('notchIsland', e.target.checked);
+$('glassSize').oninput = (e) => set('glassSize', +e.target.value);
+$('globalOffset').oninput = (e) => set('globalOffset', +e.target.value);
+$('idleSeconds').onchange = (e) => set('idleSeconds', Math.max(15, +e.target.value || 120));
+$('islandDisplay').onchange = (e) => set('islandDisplay', e.target.value);
+$('stageDisplay').onchange = (e) => set('stageDisplay', e.target.value);
+$('resetIsland').onclick = () => set('resetIsland', true);
+$('restoreLock').onclick = () => set('restoreLock', true);
+$('later').onclick = () => window.halo.nudge(-250);
+$('sooner').onclick = () => window.halo.nudge(250);
+$('reset').onclick = () => window.halo.nudge(0);
+$('refetch').onclick = () => { window.halo.refetchLyrics(); $('refetch').textContent = 'Searching…'; setTimeout(() => $('refetch').textContent = 'Search again', 2500); };
+
+window.halo.onSettings(() => refresh());
+// refresh when the song changes (for the timing row)
+window.halo.onState((s) => { const k = s.track && s.track.key; if (!info || k !== (info.track && info.track.key)) refresh(); });
+refresh();
+</script>
+</body>
+</html>

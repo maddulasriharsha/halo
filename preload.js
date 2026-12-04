@@ -1,0 +1,26 @@
+const { contextBridge, ipcRenderer } = require('electron');
+
+contextBridge.exposeInMainWorld('halo', {
+  getState: () => ipcRenderer.invoke('get-state'),
+  onState: (fn) => ipcRenderer.on('state', (_, s) => fn(s)),
+  onSettings: (fn) => ipcRenderer.on('settings', (_, s) => fn(s)),
+  cmd: (c) => ipcRenderer.send('cmd', c),
+  islandMouse: (inside) => ipcRenderer.send('island-mouse', inside),
+  openStage: (m) => ipcRenderer.send('open-stage', m),
+  closeStage: () => ipcRenderer.send('close-stage'),
+  setMode: (m) => ipcRenderer.send('set-mode', m),
+  islandDrag: (phase, dx, dy) => ipcRenderer.send('island-drag', phase, dx, dy),
+  nudge: (d) => ipcRenderer.send('nudge', d),
+  setSetting: (k, v) => ipcRenderer.send('set-setting', k, v),
+  getSettingsInfo: () => ipcRenderer.invoke('settings-info'),
+  openSettings: () => ipcRenderer.send('open-settings'),
+  glassSource: () => ipcRenderer.invoke('glass-source'),
+  wallpaper: () => ipcRenderer.invoke('wallpaper'),
+  wordBg: () => ipcRenderer.invoke('word-bg'),
+  pickWordBg: () => ipcRenderer.invoke('pick-word-bg'),
+  platform: process.platform,
+  islandShape: () => ipcRenderer.invoke('island-shape'),
+  onIslandShape: (fn) => ipcRenderer.on('island-shape', (_, s) => fn(s)),
+  refetchLyrics: () => ipcRenderer.send('refetch-lyrics'),
+  lockImage: (key, data) => ipcRenderer.send('lock-image', { key, data }),
+});

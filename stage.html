@@ -1,0 +1,1053 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'">
+<style>
+  :root { --a: #8a5cff; --b: #ff5fa2; --bg: #120a1f; --accent: #8a5cff; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #000; color: #fff; user-select: none;
+    font-family: "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif; }
+  .view { position: absolute; inset: 0; display: none; }
+  body[data-mode="karaoke"] #v-karaoke, body[data-mode="stars"] #v-stars, body[data-mode="lens"] #v-lens,
+  body[data-mode="terminal"] #v-terminal, body[data-mode="turntable"] #v-turntable,
+  body[data-mode="sleeve"] #v-sleeve, body[data-mode="lock"] #v-lock, body[data-mode="word"] #v-word { display: block; }
+
+  /* backdrop shared by album-coloured views */
+  .backdrop { position: absolute; inset: -60px; background: var(--bg) center/cover; filter: blur(70px) saturate(1.5) brightness(.55); transform: scale(1.15); transition: background-image 1s; }
+  .tint { position: absolute; inset: 0; background: radial-gradient(circle at 20% 30%, color-mix(in srgb, var(--a) 35%, transparent), transparent 60%),
+          radial-gradient(circle at 80% 80%, color-mix(in srgb, var(--b) 30%, transparent), transparent 60%), rgba(0,0,0,.25); }
+
+  /* see-through glass: the windows behind Halo, live and blurred, instead of the album-cover background */
+  #seethru { position: fixed; inset: -40px; width: calc(100% + 80px); height: calc(100% + 80px); display: none;
+    filter: blur(26px) saturate(1.5) brightness(.5); pointer-events: none; }
+  body.seethru #seethru { display: block; }
+  html.native, html.native body { background: transparent; }
+  html.native #seethru { display: none !important; }
+  body.seethru .backdrop { display: none; }
+  body.seethru .tint { opacity: .6; }
+  body.seethru .blobs { opacity: .22; mix-blend-mode: screen; }
+  body.seethru #v-stars { background: radial-gradient(ellipse at 50% 120%, color-mix(in srgb, var(--a) 18%, rgba(0,0,0,.4)), rgba(2,3,10,.62) 70%); }
+  body.seethru #v-terminal { background: rgba(4,8,4,.72); }
+
+  /* toolbar */
+  #bar { position: fixed; top: 0; left: 50%; transform: translate(-50%, -100%); display: flex; gap: 6px; padding: 10px 14px; z-index: 50;
+    background: rgba(20,20,20,.7); backdrop-filter: blur(20px); border-radius: 0 0 16px 16px; transition: transform .25s; }
+  #hot { position: fixed; top: 0; left: 0; right: 0; height: 18px; z-index: 49; }
+  #hot:hover + #bar, #bar:hover { transform: translate(-50%, 0); }
+  #bar span { font-size: 12px; padding: 6px 12px; border-radius: 10px; cursor: pointer; background: rgba(255,255,255,.08); }
+  #bar span:hover, #bar span.on { background: rgba(255,255,255,.22); }
+
+  .w { background: linear-gradient(90deg, var(--accent) var(--p, 0%), rgba(255,255,255,.35) var(--p, 0%));
+       -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .msg { opacity: .55; }
+  .glass { background: rgba(255,255,255,.12); backdrop-filter: blur(30px) saturate(1.4); border: 1px solid rgba(255,255,255,.18); }
+  .btn { width: 52px; height: 52px; border-radius: 50%; display: grid; place-items: center; cursor: pointer; }
+  .btn:hover { background: rgba(255,255,255,.14); }
+  .btn svg { width: 26px; height: 26px; fill: #fff; }
+  .btn.big svg { width: 36px; height: 36px; }
+  .prog { display: flex; align-items: center; gap: 12px; font-size: 13px; font-variant-numeric: tabular-nums; opacity: .85; }
+  .prog .t { flex: 1; height: 6px; border-radius: 3px; background: rgba(255,255,255,.2); position: relative; cursor: pointer; }
+  .prog .t b { position: absolute; inset: 0 auto 0 0; border-radius: 3px; background: #fff; }
+
+  /* ---------- Liquid Glass ---------- */
+  .lg { background: rgba(255,255,255,.05);
+    box-shadow: inset 0 1.5px 1px rgba(255,255,255,.75), inset 0 -1px 1px rgba(255,255,255,.28), inset 0 0 0 1px rgba(255,255,255,.16),
+                inset 0 0 26px rgba(255,255,255,.10), 0 22px 60px rgba(0,0,0,.35) !important; border: none !important; }
+  .lg::after { content: ''; position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
+    background: linear-gradient(135deg, rgba(255,255,255,.32), transparent 32%, transparent 68%, rgba(255,255,255,.10)); mix-blend-mode: overlay; }
+  .blobs { position: absolute; inset: -12%; width: 124%; height: 124%; filter: blur(48px) saturate(1.35); opacity: .95; pointer-events: none; }
+  #edge { position: fixed; inset: 0; pointer-events: none; z-index: 40; opacity: 0; border-radius: 0;
+    box-shadow: inset 0 0 calc(40px + 80px * var(--lv, 0)) calc(2px + 10px * var(--lv, 0)) var(--accent); }
+  #toast { position: fixed; left: 50%; top: 8vh; transform: translateX(-50%) translateY(-20px); padding: 12px 22px; border-radius: 18px; z-index: 60;
+    font-size: 16px; font-weight: 600; background: rgba(20,20,20,.55); backdrop-filter: blur(20px); opacity: 0; transition: opacity .25s, transform .25s; pointer-events: none; }
+  #toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+  .mode-btn { position: absolute; right: 36px; bottom: 30px; padding: 10px 18px; border-radius: 22px; font-size: 14px; font-weight: 600; cursor: pointer;
+    background: rgba(255,255,255,.1); z-index: 5; }
+  .mode-btn:hover { background: rgba(255,255,255,.2); }
+
+  /* ---------- Flow (karaoke) ---------- */
+  #v-karaoke .wrap { position: absolute; inset: 0; display: grid; grid-template-columns: 40% 60%; }
+  #v-karaoke .side { display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 18px; padding: 0 5vw; }
+  #v-karaoke .side .cv { width: min(38vh, 30vw); aspect-ratio: 1; border-radius: 18px; background: #222 center/cover; box-shadow: 0 30px 80px rgba(0,0,0,.5); }
+  #v-karaoke .side .tt { font-size: 26px; font-weight: 700; text-align: center; }
+  #v-karaoke .side .ar { font-size: 17px; opacity: .65; text-align: center; margin-top: -10px; }
+  #v-karaoke .side .prog { width: min(38vh, 30vw); }
+  #k-lines { position: absolute; left: 0; right: 6vw; top: 50%; transition: transform .6s cubic-bezier(.2,.8,.2,1); }
+  .kl { font-size: calc(44px * var(--ts, 1)); font-weight: 800; line-height: 1.2; margin: 0 0 30px; opacity: .3; filter: blur(1.5px) drop-shadow(0 0 0 transparent);
+    transition: opacity .55s ease, filter .55s ease, transform .6s cubic-bezier(.2,.8,.2,1), scale .12s; transform-origin: left center; cursor: pointer; }
+  .kl.on { opacity: 1; filter: blur(0px) drop-shadow(0 0 calc(var(--bt, 0) * 18px) var(--accent)); transform: scale(1.04); scale: calc(1 + var(--bt, 0) * .025); }
+  .kl.near { opacity: .5; filter: blur(.6px) drop-shadow(0 0 0 transparent); }
+  #k-card { position: absolute; border-radius: 26px; pointer-events: none; display: none; z-index: 0; }
+  body.flowcard #k-card { display: block; }
+  #v-karaoke .wrap { z-index: 1; }
+  #v-karaoke .lyr { position: relative; overflow: hidden; -webkit-mask-image: linear-gradient(transparent, #000 18%, #000 82%, transparent); }
+
+  /* ---------- Stars ---------- */
+  #v-stars { background: radial-gradient(ellipse at 50% 120%, color-mix(in srgb, var(--a) 22%, #000), #02030a 70%); }
+  #stars { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .corner { position: absolute; left: 36px; bottom: 30px; display: flex; gap: 14px; align-items: center; opacity: .8; }
+  .corner .cv { width: 54px; height: 54px; border-radius: 10px; background: #222 center/cover; }
+  .corner .tt { font-weight: 700; } .corner .ar { opacity: .6; font-size: 13px; }
+
+  /* ---------- Lens ---------- */
+  #v-lens .center { position: absolute; inset: 0; display: flex; flex-direction: column; justify-content: center; align-items: center; padding: 0 10vw; text-align: center; }
+  #lens-line, .lens-out { position: relative; z-index: 1; font-size: calc(64px * var(--ts, 1)); font-weight: 800; line-height: 1.25; }
+  .lens-out { position: fixed; margin: 0; text-align: center; pointer-events: none; }
+  #lens-line span, .lens-out span { display: inline-block; margin: 0 .14em; transition: filter .35s, opacity .35s, transform .35s, color .35s; }
+  #lens-next { margin-top: 40px; font-size: calc(26px * var(--ts, 1)); opacity: .25; filter: blur(4px); }
+
+  #lens-glass { position: absolute; left: 0; top: 0; border-radius: 999px; pointer-events: none; display: none; z-index: 2; will-change: transform, width, height; }
+  #v-lens.liquid #lens-glass { display: block; }
+  #v-lens.liquid #lens-line span { filter: none !important; transform: none !important; }
+  #v-lens.liquid #lens-next { filter: none; opacity: .35; }
+
+  /* ---------- Terminal ---------- */
+  #v-terminal { background: #050805; font-family: "Cascadia Code", "Cascadia Mono", Consolas, monospace; }
+  #term { position: absolute; inset: 0; padding: 48px 56px; box-sizing: border-box; font-size: calc(24px * var(--ts, 1)); line-height: 1.55; color: var(--accent);
+    text-shadow: 0 0 8px color-mix(in srgb, var(--accent) 60%, transparent); display: flex; flex-direction: column; justify-content: flex-start; overflow: hidden; }
+  #term .dim { opacity: .45; }
+  #term .p { color: #fff; opacity: .7; }
+  .cursor { display: inline-block; width: .6em; height: 1.1em; background: var(--accent); vertical-align: -0.15em; animation: blink 1s steps(1) infinite; }
+  @keyframes blink { 50% { opacity: 0; } }
+  #v-terminal::after { content: ""; position: absolute; inset: 0; pointer-events: none;
+    background: repeating-linear-gradient(transparent 0 2px, rgba(0,0,0,.25) 2px 4px); }
+
+  /* ---------- Turntable ---------- */
+  .scene { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; gap: 6vw; }
+  .vinyl { position: relative; width: 62vh; height: 62vh; border-radius: 50%;
+    background: repeating-radial-gradient(circle, #111 0 2px, #1b1b1b 2px 4px);
+    box-shadow: 0 40px 100px rgba(0,0,0,.7), inset 0 0 0 6px #0a0a0a; }
+  .vinyl::after { content: ""; position: absolute; inset: 0; border-radius: 50%;
+    background: conic-gradient(from 30deg, transparent 0 20%, rgba(255,255,255,.09) 25%, transparent 30% 70%, rgba(255,255,255,.07) 75%, transparent 80%); }
+  .vinyl .label { position: absolute; inset: 32%; border-radius: 50%; background: #333 center/cover; box-shadow: 0 0 0 4px rgba(0,0,0,.6); }
+  .vinyl .label::after { content: ""; position: absolute; left: 50%; top: 50%; width: 12px; height: 12px; margin: -6px; border-radius: 50%; background: #000; }
+  .deck { position: relative; padding: 5vh; border-radius: 28px; background: linear-gradient(145deg, #2a2a2e, #161618); box-shadow: 0 50px 120px rgba(0,0,0,.6); }
+  .arm { position: absolute; right: -2vh; top: 3vh; width: 10vh; height: 50vh; transform-origin: 50% 5vh; transition: transform 1.2s cubic-bezier(.4,0,.2,1); transform: rotate(-4deg); }
+  .playing .arm { transform: rotate(18deg); }
+  .sleeve { width: 46vh; height: 46vh; border-radius: 6px; background: #222 center/cover; box-shadow: 0 40px 90px rgba(0,0,0,.6); }
+  .info { position: absolute; left: 0; right: 0; bottom: 6vh; text-align: center; }
+  .info .tt { font-size: 28px; font-weight: 700; } .info .ar { opacity: .65; margin-top: 4px; }
+  .info .ln { margin-top: 18px; font-size: calc(22px * var(--ts, 1)); font-weight: 600; min-height: 30px; }
+
+  /* ---------- Sleeve ---------- */
+  #v-sleeve .holder { position: relative; width: 52vh; height: 52vh; }
+  #v-sleeve .vinyl { position: absolute; top: 2vh; left: 2vh; width: 48vh; height: 48vh; transition: left 1.4s cubic-bezier(.3,.9,.3,1); }
+  #v-sleeve.playing .vinyl { left: 30vh; }
+  #v-sleeve .sleeve { position: absolute; inset: 0; width: auto; height: auto; z-index: 2; }
+  #v-sleeve .under { position: absolute; top: calc(50% + 30vh); left: 50%; transform: translateX(-50%); width: 52vh; text-align: center; }
+  #v-sleeve .under .prog { margin-top: 14px; }
+
+  /* ---------- Lock ---------- */
+  #v-lock .clock { position: absolute; top: 7vh; left: 0; right: 0; text-align: center; color: rgba(255,255,255,.88); text-shadow: 0 2px 24px rgba(0,0,0,.18); }
+  #v-lock .date { font-size: 22px; font-weight: 600; }
+  #v-lock .time { font-size: 128px; font-weight: 600; line-height: 1; letter-spacing: -3px; margin-top: 2px; font-variant-numeric: tabular-nums; }
+  /* compact Now Playing card, like the macOS lock screen */
+  #v-lock .card { position: absolute; left: 50%; top: 56vh; transform: translateX(-50%); width: 340px; border-radius: 24px; padding: 14px 16px 10px; box-sizing: border-box;
+    background: rgba(255,255,255,.10); text-shadow: 0 1px 8px rgba(0,0,0,.25); }
+  #v-lock .card .row { display: flex; gap: 11px; align-items: center; }
+  #v-lock .card .cv { width: 42px; height: 42px; border-radius: 9px; background: #222 center/cover; cursor: zoom-in; flex: none; box-shadow: 0 4px 14px rgba(0,0,0,.25); }
+  #v-lock .card .tt { font-size: 14px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #v-lock .card .ar { font-size: 12.5px; opacity: .72; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #v-lock .card .prog { margin-top: 12px; font-size: 10.5px; gap: 8px; opacity: .8; }
+  #v-lock .card .prog .t { height: 4px; border-radius: 2px; background: rgba(255,255,255,.28); }
+  #v-lock .card .prog .t b { border-radius: 2px; background: rgba(255,255,255,.92); }
+  #v-lock .ctrl { display: flex; justify-content: center; gap: 26px; margin-top: 2px; }
+  #v-lock .ctrl .btn { width: 40px; height: 40px; } #v-lock .ctrl .btn svg { width: 20px; height: 20px; } #v-lock .ctrl .btn.big svg { width: 26px; height: 26px; }
+  #v-lock .ln { margin-top: 4px; text-align: center; font-size: 13px; font-weight: 600; min-height: 18px; }
+  #lock-wall { position: absolute; inset: 0; background: #000 center/cover; display: none; }
+  body.wall #lock-wall { display: block; }
+  body.wall #v-lock > .backdrop, body.wall #v-lock > .tint, body.wall #v-lock > .blobs { display: none; }
+
+  /* ---------- Spotlight: one word at a time ---------- */
+  #v-word { overflow: hidden; background: #000; --wc: color-mix(in srgb, var(--accent) 62%, #fff); }
+  #v-word .wbg { position: absolute; inset: -5%; background: var(--bg) center/cover; filter: blur(9px) saturate(1.25) brightness(.85);
+    animation: wdrift 46s ease-in-out infinite alternate; }
+  @keyframes wdrift { from { transform: scale(1.04); } to { transform: scale(1.14) translate(-1.6%, 1.2%); } }
+  #v-word .wshade { position: absolute; inset: 0; background: radial-gradient(ellipse at 50% 48%, rgba(0,0,0,.08), rgba(0,0,0,.38) 78%); }
+  #w-gl { position: absolute; inset: 0; width: 100%; height: 100%; display: none; }
+  #v-word.gl #w-gl { display: block; }
+  #v-word.gl .wbg, #v-word.gl #w-glass, #v-word.gl .wshade { display: none; }
+  #w-glass { position: absolute; left: 0; top: 0; pointer-events: none; will-change: transform; background: rgba(255,255,255,.04); }
+  #w-words { position: absolute; inset: 0; }
+  .ww { position: absolute; left: 0; top: 0; white-space: nowrap; font-size: calc(150px * var(--ts, 1)); font-weight: 800; letter-spacing: -.025em; line-height: 1.05;
+    transform-origin: 0 0; color: var(--wc); text-shadow: 0 6px 40px rgba(0,0,0,.22); will-change: transform, opacity;
+    transition: transform .75s cubic-bezier(.22,1,.36,1), opacity .55s ease, filter .6s ease, color .6s ease; }
+  .ww.r-next, .ww.r-later { color: #fff; font-style: italic; font-weight: 700; }
+  .ww.r-prev { opacity: .6; }
+  .ww.r-gone, .ww.r-later { opacity: 0; filter: blur(10px); }
+  .ww.msg2 { font-size: calc(54px * var(--ts, 1)); color: #fff; opacity: .8; }
+  #v-word .corner { opacity: .7; }
+  #lock-big { position: absolute; inset: 0; display: none; align-items: center; justify-content: center; background: rgba(0,0,0,.55); backdrop-filter: blur(30px); cursor: pointer; z-index: 5; }
+  #lock-big .cv { width: 70vh; height: 70vh; border-radius: 24px; background: #222 center/cover; box-shadow: 0 50px 120px rgba(0,0,0,.6); }
+  #lock-lyrics { position: absolute; inset: 0; display: none; z-index: 6; cursor: pointer; }
+  #lock-lyrics .center { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 0 8vw; }
+  #lock-lyrics .prev, #lock-lyrics .next { font-size: 30px; font-weight: 700; opacity: .3; margin: 18px 0; }
+  #lock-lyrics .cur { font-size: calc(60px * var(--ts, 1)); font-weight: 800; }
+  #credit { position: fixed; left: 0; right: 0; bottom: 8px; text-align: center; font-size: 11px; letter-spacing: .08em;
+    color: #fff; opacity: .22; pointer-events: none; z-index: 45; text-shadow: 0 1px 6px rgba(0,0,0,.4); }
+  body[data-mode="lock"] .hint { bottom: 30px; }
+  .hint { position: absolute; bottom: 22px; left: 0; right: 0; text-align: center; font-size: 13px; opacity: .45; }
+</style>
+</head>
+<body data-mode="karaoke">
+<canvas id="seethru"></canvas>
+<div id="hot"></div><div id="edge"></div><div id="toast"></div>
+<div id="credit">Made by Sriharsha</div>
+<div id="bar">
+  <span data-m="karaoke">Flow</span><span data-m="stars">Stars</span><span data-m="lens">Lens</span><span data-m="terminal">Terminal</span>
+<span data-m="word">Spotlight</span>
+  <span data-m="turntable">Turntable</span><span data-m="sleeve">Sleeve</span><span data-m="lock">Lock</span>
+  <span id="x">✕ Close (Esc)</span>
+</div>
+
+<!-- Flow -->
+<section class="view" id="v-karaoke">
+  <div class="backdrop bgcover"></div><div class="tint"></div>
+  <div id="k-card"></div>
+  <div class="mode-btn" id="flow-mode"></div>
+  <div class="wrap">
+    <div class="side">
+      <div class="cv cover"></div><div class="tt ttl"></div><div class="ar art"></div>
+      <div class="prog"><span class="cur">0:00</span><div class="t seek"><b class="fill"></b></div><span class="dur">0:00</span></div>
+    </div>
+    <div class="lyr"><div id="k-lines"></div></div>
+  </div>
+</section>
+
+<!-- Stars -->
+<section class="view" id="v-stars">
+  <canvas id="stars"></canvas>
+  <div class="corner"><div class="cv cover"></div><div><div class="tt ttl"></div><div class="ar art"></div></div></div>
+</section>
+
+<!-- Lens -->
+<section class="view" id="v-lens">
+  <div class="backdrop bgcover"></div><div class="tint" style="background:rgba(0,0,0,.45)"></div>
+  <div class="center"><div id="lens-line"></div><div id="lens-next"></div></div>
+  <div id="lens-glass"></div>
+  <div class="mode-btn" id="lens-mode"></div>
+  <div class="corner"><div class="cv cover"></div><div><div class="tt ttl"></div><div class="ar art"></div></div></div>
+</section>
+
+<!-- Spotlight -->
+<section class="view" id="v-word">
+  <canvas id="w-gl"></canvas>
+  <div class="wbg bgcover"></div><div class="wshade"></div>
+  <div id="w-glass"></div>
+  <div id="w-words"></div>
+  <div class="mode-btn" id="word-mode"></div>
+  <div class="corner"><div class="cv cover"></div><div><div class="tt ttl"></div><div class="ar art"></div></div></div>
+</section>
+
+<!-- Terminal -->
+<section class="view" id="v-terminal"><div id="term"></div></section>
+
+<!-- Turntable -->
+<section class="view" id="v-turntable">
+  <div class="backdrop bgcover"></div><div class="tint"></div>
+  <div class="scene" style="bottom:14vh">
+    <div class="deck">
+      <div class="vinyl spin"><div class="label cover"></div></div>
+      <svg class="arm" viewBox="0 0 100 500"><circle cx="50" cy="50" r="34" fill="#aaa"/><circle cx="50" cy="50" r="16" fill="#555"/>
+        <rect x="45" y="50" width="10" height="390" rx="5" fill="#ccc"/><rect x="30" y="430" width="40" height="60" rx="8" fill="#888"/></svg>
+    </div>
+    <div class="sleeve cover"></div>
+  </div>
+  <div class="info"><div class="tt ttl"></div><div class="ar art"></div><div class="ln" id="tt-line"></div></div>
+</section>
+
+<!-- Sleeve -->
+<section class="view" id="v-sleeve">
+  <div class="backdrop bgcover"></div><div class="tint"></div>
+  <div class="scene" style="transform:translateX(-12vh)">
+    <div class="holder"><div class="vinyl spin"><div class="label cover"></div></div><div class="sleeve cover"></div></div>
+  </div>
+  <div class="under"><div class="tt ttl" style="font-size:24px;font-weight:700"></div><div class="ar art" style="opacity:.65"></div>
+    <div class="prog"><span class="cur">0:00</span><div class="t seek"><b class="fill"></b></div><span class="dur">0:00</span></div></div>
+</section>
+
+<!-- Lock -->
+<section class="view" id="v-lock">
+  <div class="backdrop bgcover" style="filter: blur(50px) saturate(1.6) brightness(.6)"></div><div class="tint"></div>
+  <div id="lock-wall"></div>
+  <div class="clock"><div class="date" id="date"></div><div class="time" id="time"></div></div>
+  <div class="card glass">
+    <div class="row"><div class="cv cover" id="lock-cv"></div><div style="min-width:0"><div class="tt ttl"></div><div class="ar art"></div></div></div>
+    <div class="prog"><span class="cur">0:00</span><div class="t seek"><b class="fill"></b></div><span class="dur">0:00</span></div>
+    <div class="ctrl">
+      <div class="btn" data-cmd="prev"><svg viewBox="0 0 24 24"><path d="M6 6h2v12H6zm3.5 6 8.5 6V6z"/></svg></div>
+      <div class="btn big pp" data-cmd="toggle"></div>
+      <div class="btn" data-cmd="next"><svg viewBox="0 0 24 24"><path d="M16 6h2v12h-2zM6 18l8.5-6L6 6z"/></svg></div>
+    </div>
+    <div class="ln" id="lock-line"></div>
+  </div>
+  <div id="lock-big"><div class="cv cover"></div></div>
+  <div id="lock-lyrics"><div class="backdrop bgcover"></div><div class="tint" style="background:rgba(0,0,0,.4)"></div>
+    <div class="center"><div class="prev" id="ll-prev"></div><div class="cur" id="ll-cur"></div><div class="next" id="ll-next"></div></div></div>
+  <div class="hint">Press Esc to unlock</div>
+</section>
+
+<script src="shared.js"></script>
+<script>
+const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
+const PLAY = '<svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>';
+const PAUSE = '<svg viewBox="0 0 24 24"><path d="M6 5h4v14H6zm8 0h4v14h-4z"/></svg>';
+const MODES = ['karaoke', 'stars', 'lens', 'terminal', 'turntable', 'sleeve', 'lock', 'word'];
+let mode = 'karaoke';
+const esc = (s) => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
+function setMode(m, tell = true) {
+  if (!MODES.includes(m)) m = 'karaoke';
+  mode = m; document.body.dataset.mode = m;
+  $$('#bar span[data-m]').forEach(s => s.classList.toggle('on', s.dataset.m === m));
+  lockStage = 0; showLockLayer();
+  if (m === 'lock') loadWallpaper();
+  placeBlobs();
+  rebuild();
+  requestAnimationFrame(applyGlass);
+  if (tell) window.halo.setMode(m);
+}
+$('#bar').addEventListener('click', (e) => {
+  const s = e.target.closest('[data-m]'); if (s) setMode(s.dataset.m);
+  if (e.target.id === 'x') window.halo.closeStage();
+});
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') window.halo.closeStage();
+  if (e.key === ' ') window.halo.cmd('toggle');
+  if (e.key === 'ArrowRight') window.halo.cmd('next');
+  if (e.key === 'ArrowLeft') window.halo.cmd('prev');
+  const n = +e.key; if (n >= 1 && n <= MODES.length) setMode(MODES[n - 1]);
+  if (e.key === '[') nudge(250);      // lyrics sooner
+  if (e.key === ']') nudge(-250);     // lyrics later
+  if (e.key === '\\') nudge(0);       // reset
+  if ((e.key === 'b' || e.key === 'B') && mode === 'word') cycleWordBg();
+  if (e.key === 'g' || e.key === 'G') { if (mode === 'karaoke') toggleFlowCard(); else if (mode === 'lens') toggleLensStyle(); }
+  if (e.key === '-' || e.key === '=' || e.key === '+') glassSize(e.key === '-' ? -.1 : .1);
+});
+document.addEventListener('click', (e) => {
+  const c = e.target.closest('[data-cmd]'); if (c) window.halo.cmd(c.dataset.cmd);
+  const sk = e.target.closest('.seek'); const t = H.s.track;
+  if (sk && t && t.dur) { const r = sk.getBoundingClientRect(); window.halo.cmd('seek ' + Math.round((e.clientX - r.left) / r.width * t.dur)); }
+});
+
+// Lock view background: the desktop wallpaper (as on the Mac lock screen), or the album colours.
+async function loadWallpaper() {
+  const on = !!H.s.settings.lockWallpaper;
+  const url = on ? await window.halo.wallpaper() : null;
+  if (url) $('#lock-wall').style.backgroundImage = `url("${url}")`;
+  document.body.classList.toggle('wall', !!url);
+  requestAnimationFrame(applyGlass);
+}
+
+// Lock view: cover -> big cover -> full-screen lyrics -> back
+let lockStage = 0;
+function showLockLayer() { $('#lock-big').style.display = lockStage === 1 ? 'flex' : 'none'; $('#lock-lyrics').style.display = lockStage === 2 ? 'block' : 'none'; }
+$('#lock-cv').addEventListener('click', () => { lockStage = 1; showLockLayer(); });
+$('#lock-big').addEventListener('click', () => { lockStage = 2; showLockLayer(); });
+$('#lock-lyrics').addEventListener('click', () => { lockStage = 0; showLockLayer(); });
+
+// ---------- state -> static bits ----------
+let lastKey = null;
+H.on((s) => {
+  if (s.settings && s.settings.stageMode && s.settings.stageMode !== mode) setMode(s.settings.stageMode, false);
+  const t = s.track || { title: 'Nothing playing', artist: 'Play something in Spotify or Apple Music', cover: null, dur: 0 };
+  const bg = t.cover ? `url("${t.cover}")` : 'none';
+  $$('.cover').forEach(el => el.style.backgroundImage = bg);
+  $$('.bgcover').forEach(el => el.style.backgroundImage = bg);
+  $$('.ttl').forEach(el => el.textContent = t.title);
+  $$('.art').forEach(el => el.textContent = t.artist + (t.album ? ' — ' + t.album : ''));
+  $$('.dur').forEach(el => el.textContent = H.fmt(t.dur));
+  $$('.pp').forEach(el => el.innerHTML = s.playing ? PAUSE : PLAY);
+  $$('.view').forEach(v => v.classList.toggle('playing', !!s.playing));
+  const key = (s.track && s.track.key) + '|' + s.lyrics.status + '|' + s.lyrics.lines.length;
+  if (key !== lastKey) { lastKey = key; rebuild(); }
+});
+
+// ---------- timing fix, toast ----------
+let toastTimer = null;
+function toast(msg) { const t = $('#toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('show'), 1600); }
+function nudge(d) {
+  if (!H.s.track) return;
+  window.halo.nudge(d);
+  const v = d === 0 ? 0 : H.offset() + d;
+  toast(v === 0 ? 'Lyrics timing reset' : `Lyrics ${v > 0 ? 'sooner' : 'later'} by ${Math.abs(v / 1000).toFixed(2)} s  ·  [ sooner  ] later  \\ reset`);
+}
+function toggleFlowCard() {
+  const on = H.s.settings.flowCard === false;
+  window.halo.setSetting('flowCard', on);
+  toast(on ? 'Glass card on  ·  G' : 'Glass card off  ·  G');
+}
+// Make the glass over the lyrics bigger or smaller (- / +), e.g. for tall scripts.
+function glassSize(d) {
+  const v = Math.round(Math.min(2.2, Math.max(.6, (H.s.settings.glassSize || 1) + d)) * 100) / 100;
+  window.halo.setSetting('glassSize', v);
+  toast(`Glass size ${Math.round(v * 100)}%  ·  - smaller  + bigger`);
+}
+function toggleLensStyle() {
+  const next = (H.s.settings.lensStyle || 'focus') === 'liquid' ? 'focus' : 'liquid';
+  window.halo.setSetting('lensStyle', next);
+}
+
+// ---------- settings that change how views look ----------
+let beatStarted = false, lastGlassSize;
+H.on((s) => {
+  const st = s.settings || {};
+  document.documentElement.style.setProperty('--ts', st.textScale || 1);
+  const liquid = st.lensStyle === 'liquid';
+  $('#v-lens').classList.toggle('liquid', liquid);
+  $('#lens-mode').textContent = liquid ? '◐ Liquid Glass  (G)' : '○ Focus  (G)';
+  document.body.classList.toggle('flowcard', st.flowCard !== false);
+  $('#word-mode').textContent = '▣ ' + WBG_NAMES[st.wordBg || 'cover'] + '  (B)';
+  $('#flow-mode').textContent = st.flowCard !== false ? '◐ Glass card  (G)' : '○ No glass  (G)';
+  if (st.glassSize !== lastGlassSize) { lastGlassSize = st.glassSize; kSize = bubSize = ''; }
+  document.body.classList.toggle('glass', st.glassPanels !== false);
+  if (mode === 'lock' && !!st.lockWallpaper !== document.body.classList.contains('wall')) loadWallpaper();
+  if (st.beat !== false && !beatStarted) { beatStarted = true; H.startBeat(); }
+  if (st.beat === false) { H._beatOn = false; beatStarted = false; H.level = H.beat = 0; }
+  requestAnimationFrame(applyGlass);
+  // Mac: macOS draws the frosted glass itself (the window is see-through), so no screen capture is needed
+  const nativeGlass = window.halo.platform === 'darwin' && st.realGlass !== false;
+  document.documentElement.classList.toggle('native', nativeGlass);
+  seeGlass.set(st.realGlass !== false && !nativeGlass);
+});
+$('#lens-mode').addEventListener('click', toggleLensStyle);
+$('#flow-mode').addEventListener('click', toggleFlowCard);
+$('#word-mode').addEventListener('click', cycleWordBg);
+
+// Glass on the panels (Lock card, style bar), refreshed when sizes change.
+function applyGlass() {
+  const on = H.s.settings.glassPanels !== false;
+  const wall = document.body.classList.contains('wall');
+  for (const el of [$('#v-lock .card'), $('#bar')]) {
+    const card = el.id !== 'bar';
+    if (on) H.glass(el, card && wall ? { bezel: 18, strength: 70, blur: 2.5, tone: 'saturate(1.5) brightness(1.04)' }
+                                     : { bezel: card ? 18 : 22, strength: 60, blur: 4, tone: 'saturate(1.25) brightness(.78)' }); else H.glassOff(el);
+  }
+}
+addEventListener('resize', () => requestAnimationFrame(applyGlass));
+
+// See-through glass behind every view.
+const seeGlass = H.seeThrough({ maxWidth: 960, fps: 30 });
+const seeCv = document.getElementById('seethru');
+function drawSeeThrough() {
+  const nat = document.documentElement.classList.contains('native'), on = seeGlass.live || nat;
+  document.body.classList.toggle('seethru', on);
+  if (!on || nat) return;
+  const w = innerWidth, h = innerHeight; // the canvas is drawn bigger than the window, so blurred edges stay off-screen
+  const cw = 480, ch = Math.round(cw * h / w);
+  if (seeCv.width !== cw) seeCv.width = cw;
+  if (seeCv.height !== ch) seeCv.height = ch;
+  seeGlass.draw(seeCv, window.screenX, window.screenY, w, h);
+}
+
+// Moving colour background: one canvas, moved into whichever view is showing.
+const blobCanvas = document.createElement('canvas'); blobCanvas.className = 'blobs';
+const drawBlobs = H.blobs(blobCanvas);
+function placeBlobs() {
+  const view = $('#v-' + mode), bd = view && view.querySelector(':scope > .backdrop');
+  if (bd) bd.after(blobCanvas); else blobCanvas.remove();
+}
+
+// A soft spring used by the glass bubble and the Flow card.
+function spring(o, target, dt, k = 170, damp = 20) {
+  for (const key of Object.keys(target)) {
+    const v = o.v[key] || 0, a = (target[key] - o[key]) * k - v * damp;
+    o.v[key] = v + a * dt; o[key] += o.v[key] * dt;
+  }
+}
+
+// ---------- per-mode builders ----------
+function wordsHtml(line) {
+  if (!line) return '';
+  if (line.gap) return '<span class="msg">♪</span>';
+  return line.words.map((w, i) => `<span class="w" data-i="${i}">${esc(w.w)}</span>`).join(' ');
+}
+function fillWords(container, line, p) {
+  if (!line || !line.words.length) return;
+  for (const el of container.querySelectorAll('.w')) el.style.setProperty('--p', (H.wordProgress(line.words[+el.dataset.i], p) * 100).toFixed(1) + '%');
+}
+
+function rebuild() {
+  renderedIdx = -99;
+  const L = H.lines(), msg = H.lyricMessage();
+  // Flow
+  $('#k-lines').innerHTML = L.length
+    ? L.map((l, i) => `<div class="kl" data-i="${i}" data-t="${l.t}">${l.gap ? '♪' : esc(l.text)}</div>`).join('')
+    : `<div class="kl on"><span class="msg">${esc(msg)}</span></div>`;
+  $$('#k-lines .kl[data-t]').forEach(el => el.onclick = () => window.halo.cmd('seek ' + el.dataset.t));
+  // Terminal
+  termStartKey = null;
+  // Stars
+  constellation = null;
+}
+
+let renderedIdx = -99, termStartKey = null;
+
+// ---------- Stars ----------
+const cv = $('#stars'), cx = cv.getContext('2d');
+let field = [], constellation = null;
+function sizeCanvas() {
+  cv.width = innerWidth * devicePixelRatio; cv.height = innerHeight * devicePixelRatio;
+  field = Array.from({ length: 260 }, () => ({ x: Math.random(), y: Math.random(), r: Math.random() * 1.4 + .3, ph: Math.random() * 6.28, sp: .5 + Math.random() * 2 }));
+}
+addEventListener('resize', sizeCanvas); sizeCanvas();
+function seeded(n) { let s = (n * 9301 + 49297) % 233280; return () => (s = (s * 9301 + 49297) % 233280) / 233280; }
+
+// Real constellation figures (approximate star chart positions, x right / y down, 0..1).
+// Stars are listed in the order words are placed on them; edges are the classic stick figure.
+const CONSTELLATIONS = [
+  { name: 'Canis Minor', s: [[0,.3],[1,.7]], e: [[0,1]] },
+  { name: 'Triangulum', s: [[0,.85],[1,.55],[.2,0]], e: [[0,1],[1,2],[2,0]] },
+  { name: 'Sagitta', s: [[0,.55],[.45,.5],[1,.2],[1,.8]], e: [[0,1],[1,2],[1,3]] },
+  { name: 'Aries', s: [[1,0],[.45,.55],[.18,.72],[0,1]], e: [[0,1],[1,2],[2,3]] },
+  { name: 'Corvus', s: [[0,.12],[.2,.22],[.92,0],[1,.85],[.25,.95]], e: [[0,1],[1,2],[2,3],[3,4],[4,1]] },
+  { name: 'Delphinus', s: [[.62,0],[1,.22],[.8,.55],[.38,.38],[0,1]], e: [[0,1],[1,2],[2,3],[3,0],[3,4]] },
+  { name: 'Auriga', s: [[.5,0],[1,.32],[.82,1],[.18,1],[0,.32]], e: [[0,1],[1,2],[2,3],[3,4],[4,0]] },
+  { name: 'Boötes', s: [[.5,1],[.22,.55],[.3,.15],[.55,0],[.76,.2],[.8,.56]], e: [[0,1],[1,2],[2,3],[3,4],[4,5],[5,0]] },
+  { name: 'Corona Borealis', s: [[.054,.409],[.165,.669],[.321,.84],[.5,.9],[.679,.84],[.835,.669],[.946,.409]], e: [[0,1],[1,2],[2,3],[3,4],[4,5],[5,6]] },
+  { name: 'Pegasus', s: [[0,1],[.12,.82],[.3,.62],[.42,.5],[.88,.5],[.88,.05],[.42,.05]], e: [[0,1],[1,2],[2,3],[3,4],[4,5],[5,6],[6,3]] },
+  { name: 'Gemini', s: [[.15,0],[.1,.35],[.05,.7],[0,1],[.45,.02],[.47,.38],[.55,.72],[.62,1]], e: [[0,1],[1,2],[2,3],[4,5],[5,6],[6,7],[0,4],[1,5]] },
+  { name: 'Crux', s: [[.5,0],[.45,1],[.12,.45],[.85,.38],[.66,.62]], e: [[0,1],[2,3]] },
+  { name: 'Cassiopeia', s: [[0,.2],[.25,.72],[.5,.35],[.76,.78],[1,.12]], e: [[0,1],[1,2],[2,3],[3,4]] },
+  { name: 'Lyra', s: [[.45,0],[.72,.06],[.3,.36],[.6,.4],[.52,.95],[.24,.88]], e: [[0,1],[0,2],[2,3],[3,4],[4,5],[5,2]] },
+  { name: 'Big Dipper', s: [[0,.28],[.17,.18],[.31,.22],[.46,.3],[.5,.6],[.82,.68],[.86,.32]], e: [[0,1],[1,2],[2,3],[3,4],[4,5],[5,6],[6,3]] },
+  { name: 'Little Dipper', s: [[0,.05],[.22,.14],[.42,.26],[.6,.44],[.85,.3],[1,.62],[.76,.76]], e: [[0,1],[1,2],[2,3],[3,4],[4,5],[5,6],[6,3]] },
+  { name: 'Cygnus', s: [[.5,0],[.5,.36],[.52,.66],[.55,1],[.22,.46],[0,.64],[.8,.26],[1,.1]], e: [[0,1],[1,2],[2,3],[1,4],[4,5],[1,6],[6,7]] },
+  { name: 'Orion', s: [[.5,0],[.24,.14],[.72,.18],[.6,.46],[.5,.5],[.4,.54],[.3,.94],[.8,.88],[.95,.04],[1,.2],[.96,.36]], e: [[0,1],[0,2],[1,5],[2,3],[3,4],[4,5],[5,6],[3,7],[2,9],[8,9],[9,10]] },
+  { name: 'Leo', s: [[.02,.22],[.1,.08],[.22,.16],[.3,.36],[.22,.52],[.2,.78],[.72,.72],[1,.62],[.7,.4]], e: [[0,1],[1,2],[2,3],[3,4],[4,5],[5,6],[6,7],[7,8],[8,3]] },
+  { name: 'Taurus', s: [[1,.95],[.82,.8],[.62,.6],[.5,.48],[.38,.4],[0,.08],[.58,.44],[.52,.32],[.26,0]], e: [[0,1],[1,2],[2,3],[3,4],[4,5],[2,6],[6,7],[7,8]] },
+  { name: 'Scorpius', s: [[.25,.02],[.18,.18],[.1,.32],[.3,.28],[.38,.38],[.45,.47],[.52,.6],[.53,.76],[.58,.9],[.68,.98],[.82,.96],[.92,.86],[.9,.74],[.8,.7]], e: [[0,1],[1,2],[1,3],[3,4],[4,5],[5,6],[6,7],[7,8],[8,9],[9,10],[10,11],[11,12],[12,13]] },
+];
+
+function buildConstellation(idx) {
+  const line = H.lines()[idx];
+  if (!line || line.gap) return { idx, pts: [], edges: [] };
+  const rnd = seeded(idx * 31 + 7 + (line.t % 997));
+  const n = line.words.length, W = innerWidth, Hh = innerHeight;
+  // Constellations with enough stars for the words, closest size first; vary the pick between lines.
+  // Every star carries a word: use a constellation with exactly as many stars as words,
+  // otherwise the next bigger one with its last (outer) stars left off.
+  const exact = CONSTELLATIONS.filter(c => c.s.length === n);
+  let C;
+  if (exact.length) C = exact[Math.floor(rnd() * exact.length)];
+  else {
+    const bigger = CONSTELLATIONS.filter(c => c.s.length > n).sort((a, b) => a.s.length - b.s.length);
+    const base = bigger[0] || CONSTELLATIONS.reduce((m, c) => c.s.length > m.s.length ? c : m);
+    C = { name: base.name, s: base.s.slice(0, n), e: base.e.filter(([a, b]) => a < n && b < n) };
+  }
+
+  // Fit into the screen (keeping the shape's proportions), with a small random tilt and mirror.
+  const rot = (rnd() - .5) * .5, flip = rnd() < .5 ? -1 : 1;
+  let pts = C.s.map(([x, y]) => { x = (x - .5) * flip; y -= .5; return [x * Math.cos(rot) - y * Math.sin(rot), x * Math.sin(rot) + y * Math.cos(rot)]; });
+  const xs = pts.map(p => p[0]), ys = pts.map(p => p[1]);
+  const bw = Math.max(...xs) - Math.min(...xs) || 1, bh = Math.max(...ys) - Math.min(...ys) || 1;
+  const scale = Math.min(W * .62 / bw, Hh * .58 / bh);
+  const ox = W / 2 + (rnd() - .5) * W * .12 - (Math.min(...xs) + bw / 2) * scale;
+  const oy = Hh * .47 - (Math.min(...ys) + bh / 2) * scale;
+  pts = pts.map(([x, y], i) => ({ x: ox + x * scale, y: oy + y * scale, w: line.words[i] || null }));
+
+  // More words than stars: extra words become stars trailing off the last one.
+  for (let i = pts.length; i < n; i++) {
+    const last = pts[pts.length - 1];
+    pts.push({ x: Math.min(W * .93, Math.max(W * .07, last.x + (rnd() - .3) * 160)), y: Math.min(Hh * .85, Math.max(Hh * .12, last.y + (rnd() - .5) * 140)), w: line.words[i] });
+  }
+  const edges = C.e.slice();
+  for (let i = C.s.length; i < n; i++) edges.push([i - 1, i]);
+  return { idx, pts, edges, name: C.name, end: line.words[n - 1].end };
+}
+let fading = null;
+function drawStars(p, now) {
+  const W = innerWidth, Hh = innerHeight, d = devicePixelRatio;
+  cx.setTransform(d, 0, 0, d, 0, 0); cx.clearRect(0, 0, W, Hh);
+  for (const s of field) {
+    cx.globalAlpha = .25 + .6 * Math.abs(Math.sin(now / 1000 * s.sp + s.ph));
+    cx.fillStyle = '#fff'; cx.beginPath(); cx.arc(s.x * W, s.y * Hh, s.r, 0, 6.28); cx.fill();
+  }
+  cx.globalAlpha = 1;
+  const idx = H.lineIndex(p);
+  if (!constellation || constellation.idx !== idx) { fading = constellation ? { ...constellation, died: now } : null; constellation = buildConstellation(idx); }
+  const accent = H.accent();
+  const draw = (c, alpha) => {
+    if (!c || !c.pts.length) return;
+    const done = alpha < 1;
+    // how "lit" star i is: its word's progress; stars without a word light up once the line is sung
+    const lit = (i) => done ? 1 : c.pts[i].w ? H.wordProgress(c.pts[i].w, p) : (p >= c.end ? Math.min(1, (p - c.end) / 600) : 0);
+    cx.lineWidth = 1.5; cx.strokeStyle = accent;
+    for (const [a, b] of c.edges) { // each line of the figure draws in as the later of its two stars is sung
+      const kk = Math.max(lit(a), lit(b)) > 0 && Math.min(lit(a), lit(b)) > 0 ? Math.min(1, Math.min(lit(a), lit(b)) * 1.6) : 0;
+      if (kk <= 0) continue;
+      const A = c.pts[a], B = c.pts[b];
+      cx.globalAlpha = .6 * alpha;
+      cx.beginPath(); cx.moveTo(A.x, A.y); cx.lineTo(A.x + (B.x - A.x) * kk, A.y + (B.y - A.y) * kk); cx.stroke();
+    }
+    cx.font = `600 ${Math.round(22 * (H.s.settings.textScale || 1))}px "Segoe UI Variable Display", "Segoe UI"`; cx.textAlign = 'center';
+    c.pts.forEach((pt, i) => {
+      const l = lit(i), on = l > 0, r = on ? (pt.w ? 26 : 16) : 9;
+      cx.globalAlpha = alpha * (on ? 1 : .35);
+      const g = cx.createRadialGradient(pt.x, pt.y, 0, pt.x, pt.y, r);
+      g.addColorStop(0, '#fff'); g.addColorStop(.25, accent); g.addColorStop(1, 'transparent');
+      cx.fillStyle = g; cx.beginPath(); cx.arc(pt.x, pt.y, r, 0, 6.28); cx.fill();
+      if (pt.w) {
+        cx.globalAlpha = alpha * (on ? Math.min(1, .25 + l * 2) : .18);
+        cx.fillStyle = '#fff'; cx.fillText(pt.w.w, pt.x, pt.y + 46);
+      }
+    });
+    if (c.name) { // star-chart style label
+      cx.globalAlpha = alpha * .35; cx.font = '500 15px "Segoe UI"'; cx.textAlign = 'left'; cx.fillStyle = '#fff';
+      const top = c.pts.reduce((m, q) => q.y < m.y ? q : m, c.pts[0]);
+      cx.fillText(c.name.toUpperCase().split('').join(' '), top.x + 30, top.y - 24);
+    }
+  };
+  if (fading) { const a = 1 - (now - fading.died) / 600; if (a <= 0) fading = null; else draw(fading, a * .6); }
+  draw(constellation, 1);
+  if (!H.lines().length) { cx.globalAlpha = .6; cx.fillStyle = '#fff'; cx.font = '28px "Segoe UI"'; cx.textAlign = 'center'; cx.fillText(H.lyricMessage(), W / 2, Hh / 2); }
+  cx.globalAlpha = 1;
+}
+
+// ---------- Terminal ----------
+const term = $('#term');
+function drawTerminal(p) {
+  const t = H.s.track, L = H.lines(), idx = H.lineIndex(p);
+  const key = (t && t.key) + '|' + idx;
+  if (key === termStartKey && !(L[idx] && L[idx].words.length)) return;
+  termStartKey = key;
+  let html = `<div class="p">halo@windows:~$ play "${esc(t ? t.title : '')}" --by "${esc(t ? t.artist : '')}"</div>`;
+  if (!L.length) html += `<div class="dim">&gt; ${esc(H.lyricMessage())}</div>`;
+  const fitLines = Math.max(3, Math.floor((innerHeight - 96) / (24 * (H.s.settings.textScale || 1) * 1.55)) - 2);
+  const from = Math.max(0, idx - fitLines);
+  for (let i = from; i < idx; i++) html += `<div class="dim">&gt; ${L[i].gap ? '...' : esc(L[i].text)}</div>`;
+  const line = L[idx];
+  if (line) {
+    let typed = '';
+    if (!line.gap) for (const w of line.words) {
+      const k = H.wordProgress(w, p); if (k <= 0) break;
+      typed += (typed ? ' ' : '') + w.w.slice(0, Math.ceil(w.w.length * k));
+    } else typed = '...';
+    html += `<div>&gt; ${esc(typed)}<span class="cursor"></span></div>`;
+  } else html += `<div>&gt; <span class="cursor"></span></div>`;
+  term.innerHTML = html;
+}
+
+// ---------- Lens ----------
+function drawLens(p, idx, changed) {
+  const L = H.lines(), line = L[idx], el = $('#lens-line');
+  if (changed) {
+    lensSwap(el);
+    el.innerHTML = line ? (line.gap ? '<span>♪</span>' : line.words.map((w, i) => `<span data-i="${i}">${esc(w.w)}</span>`).join('')) : `<span style="opacity:.5">${esc(H.lyricMessage() || '♪')}</span>`;
+    const nx = L[idx + 1], nextEl = $('#lens-next');
+    nextEl.textContent = nx && !nx.gap ? nx.text : '';
+    if (lensAnimate) {
+      // new line rises in from where the preview was; the new preview fades up behind it
+      el.animate([{ opacity: 0, transform: 'translateY(.7em) scale(.92)', filter: 'blur(10px)', offset: 0 }], { duration: 620, easing: 'cubic-bezier(.2,.8,.2,1)' });
+      nextEl.animate([{ opacity: 0, transform: 'translateY(1em)', offset: 0 }], { duration: 700, delay: 120, easing: 'cubic-bezier(.2,.8,.2,1)', fill: 'backwards' });
+    }
+    lensAnimate = true;
+  }
+  const liquid = $('#v-lens').classList.contains('liquid');
+  if (liquid) moveBubble(el, line, p);
+  if (!line || !line.words.length) return;
+  for (const s of el.querySelectorAll('span[data-i]')) {
+    const w = line.words[+s.dataset.i], k = H.wordProgress(w, p);
+    if (liquid) { s.style.opacity = k > 0 ? 1 : .45; s.style.color = '#fff'; continue; }
+    let blur, op, sc;
+    if (k >= 1) { blur = 0; op = .75; sc = 1; }
+    else if (k > 0) { blur = 0; op = 1; sc = 1.12 + H.beat * .06; }
+    else { const ahead = (w.t - p) / 1000; blur = Math.min(12, 3 + ahead * 5); op = Math.max(.15, .5 - ahead * .2); sc = .96; }
+    s.style.filter = `blur(${blur.toFixed(1)}px)`; s.style.opacity = op; s.style.transform = `scale(${sc})`;
+    s.style.color = k > 0 && k < 1 ? H.accent() : '#fff';
+  }
+}
+
+// The line that's leaving floats up and blurs away instead of vanishing.
+let lensAnimate = false;
+function lensSwap(el) {
+  if (!lensAnimate || !el.textContent.trim() || mode !== 'lens') return;
+  const r = el.getBoundingClientRect(), out = el.cloneNode(true);
+  out.removeAttribute('id'); out.className = 'lens-out';
+  Object.assign(out.style, { left: r.left + 'px', top: r.top + 'px', width: r.width + 'px' });
+  el.parentNode.appendChild(out);
+  out.animate([{ opacity: 1, transform: 'none', filter: 'blur(0)' }, { opacity: 0, transform: 'translateY(-.8em) scale(.94)', filter: 'blur(12px)' }],
+    { duration: 520, easing: 'cubic-bezier(.4,0,.2,1)', fill: 'forwards' }).onfinish = () => out.remove();
+}
+
+// Liquid Glass bubble that glides to the word being sung, stretching as it moves.
+const bub = { x: innerWidth / 2 - 60, y: innerHeight / 2 - 50, w: 120, h: 100, v: {} };
+let bubLast = performance.now(), bubSize = '';
+function moveBubble(el, line, p) {
+  const now = performance.now(), dt = Math.min(.05, (now - bubLast) / 1000); bubLast = now;
+  let target;
+  const spans = el.querySelectorAll('span[data-i]');
+  let cur = null;
+  if (line && line.words.length) {
+    for (const sp of spans) { const w = line.words[+sp.dataset.i]; if (p >= w.t) cur = sp; }
+    if (!cur) cur = spans[0];
+  }
+  const fs = 64 * (H.s.settings.textScale || 1);
+  if (cur) {
+    const r = cur.getBoundingClientRect();
+    const gs = H.s.settings.glassSize || 1, px = fs * (.28 + (gs - 1) * .7), py = fs * (.16 + (gs - 1) * .45);
+    target = { x: r.left - px, y: r.top - py, w: r.width + px * 2, h: r.height + py * 2 };
+  } else target = { x: innerWidth / 2 - fs * .8, y: innerHeight / 2 - fs * .8, w: fs * 1.6, h: fs * 1.6 };
+  spring(bub, target, dt, 190, 19);
+  // squash & stretch: wider while moving fast, a little pulse on the beat
+  const speed = Math.min(1, Math.abs(bub.v.x || 0) / 2500), pulse = 1 + H.beat * .05;
+  const w = Math.max(20, bub.w * (1 + speed * .25) * pulse), h = Math.max(20, bub.h * (1 - speed * .12) * pulse);
+  const g = $('#lens-glass');
+  g.style.width = w + 'px'; g.style.height = h + 'px';
+  g.style.transform = `translate(${bub.x + (bub.w - w) / 2}px, ${bub.y + (bub.h - h) / 2}px)`;
+  const size = Math.round(w / 6) + 'x' + Math.round(h / 6); // refresh the refraction map in small steps
+  // bigger glass = gentler bend, so the word sits in the flat middle and stays readable
+  const gsz = H.s.settings.glassSize || 1;
+  if (size !== bubSize) { bubSize = size; H.glass(g, { radius: h / 2, bezel: Math.min(30, h * .42), strength: Math.round(85 / Math.pow(gsz, 1.6)), blur: .6 }); }
+}
+
+// Glass card behind the current line in Flow.
+const kcard = { x: 0, y: 0, w: 0, h: 0, v: {}, init: false };
+let kLast = performance.now(), kSize = '';
+function moveCard(cur) {
+  const now = performance.now(), dt = Math.min(.05, (now - kLast) / 1000); kLast = now;
+  if (!cur || !document.body.classList.contains('flowcard')) return;
+  const gs = H.s.settings.glassSize || 1;
+  const r = cur.getBoundingClientRect(), pad = 26 * (H.s.settings.textScale || 1) * gs;
+  const tw = Math.min(r.width, cur.scrollWidth ? Math.max(...[...cur.querySelectorAll('.w')].map(e => e.getBoundingClientRect().right), r.left + 200) - r.left : r.width);
+  const target = { x: r.left - pad, y: r.top - pad * .75, w: tw + pad * 2, h: r.height + pad * 1.5 };
+  if (!kcard.init) { Object.assign(kcard, target); kcard.init = true; }
+  spring(kcard, target, dt, 120, 17);
+  const c = $('#k-card');
+  c.style.width = kcard.w + 'px'; c.style.height = kcard.h + 'px';
+  c.style.transform = `translate(${kcard.x}px, ${kcard.y}px)`;
+  const size = Math.round(kcard.w / 10) + 'x' + Math.round(kcard.h / 10);
+  if (size !== kSize) { kSize = size; H.glass(c, { radius: Math.min(kcard.h / 2, 26 * gs), bezel: 24, strength: 55, blur: 8, tone: 'saturate(1.15) brightness(.72)' }); }
+}
+
+// ---------- Spotlight background: album cover, desktop wallpaper or your own picture ----------
+let wbgUrl = null, wbgSig = null;
+function wordBgSource() {
+  const st = H.s.settings || {}, kind = st.wordBg || 'cover', sig = kind + '|' + (st.wordBgVer || 0);
+  if (sig !== wbgSig) {
+    wbgSig = sig; wbgUrl = null;
+    if (kind !== 'cover') window.halo.wordBg().then(u => { if (wbgSig === sig) wbgUrl = u || ''; });
+  }
+  return (kind !== 'cover' && wbgUrl) || (H.s.track && H.s.track.cover);
+}
+const WBG_NAMES = { cover: 'Album cover', desktop: 'Desktop wallpaper', custom: 'Your picture' };
+function cycleWordBg() {
+  const st = H.s.settings, order = ['cover', 'desktop'].concat(st.wordBgFile ? ['custom'] : []);
+  const next = order[(order.indexOf(st.wordBg || 'cover') + 1) % order.length];
+  window.halo.setSetting('wordBg', next);
+  toast(`Background: ${WBG_NAMES[next]}  ·  B${st.wordBgFile ? '' : '   (add your own picture in Settings)'}`);
+}
+
+// ---------- Spotlight glass ----------
+// Free-form liquid glass over the album cover, drawn with WebGL. Seven soft blobs drift on slow,
+// different paths; where they meet they melt into one piece and split apart again, so the glass is
+// never one fixed shape. Between them the cover is sharp; inside, it's frosted and bent at the edges.
+const wfx = (() => {
+  const cv = $('#w-gl');
+  const gl = cv.getContext('webgl', { antialias: false, alpha: false, preserveDrawingBuffer: true });
+  if (!gl) return null;
+  const VS = 'attribute vec2 a; varying vec2 v; void main() { v = vec2(a.x * .5 + .5, .5 - a.y * .5); gl_Position = vec4(a, 0., 1.); }';
+  const FS = `precision highp float;
+varying vec2 v;
+uniform sampler2D clearTex, frostTex;
+uniform vec4 b[10];
+uniform float asp, t, zoom;
+float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float noise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f);
+  return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y); }
+void main() {
+  vec2 uv = .5 + (v - .5) / zoom;                       // slow drift of the picture
+  vec2 p = vec2(v.x * asp, v.y);
+  // wavy edges: bend the space the shapes live in, slowly over time
+  p += (vec2(noise(p * 2.2 + t * .09), noise(p * 2.2 + 9.1 - t * .08)) - .5) * .16
+     + (vec2(noise(p * 5.5 - t * .12), noise(p * 5.5 + 3.7 + t * .1)) - .5) * .035;
+  float f = 0.; vec2 g = vec2(0.);
+  for (int i = 0; i < 10; i++) {                         // stretched, turning blobs that melt together
+    float a = t * .05 + float(i) * 1.7, ca = cos(a), sa = sin(a);
+    vec2 d = p - b[i].xy; d = vec2(ca * d.x + sa * d.y, -sa * d.x + ca * d.y); d.x /= b[i].w;
+    float q = dot(d, d) + 1e-4; float r2 = b[i].z * b[i].z;
+    vec2 gd = -2. * r2 * d / (q * q); gd.x /= b[i].w;
+    f += r2 / q; g += vec2(ca * gd.x - sa * gd.y, sa * gd.x + ca * gd.y);
+  }
+  float m = smoothstep(.96, 1.04, f);                   // 1 inside the glass
+  float rim = 1. - smoothstep(1., 1.7, f);              // a band along the edge
+  vec2 out_ = -g / (length(g) + 1e-4);                  // points out of the glass
+  vec2 off = out_ * rim * .05 * m; off.x /= asp;        // the edge bends the picture, the middle stays clear
+  vec3 base = texture2D(clearTex, uv).rgb;
+  vec3 gls = vec3(texture2D(frostTex, uv + off).r, texture2D(frostTex, uv + off * .88).g, texture2D(frostTex, uv + off * .76).b);
+  gls = gls * 1.08 + .03;
+  vec3 col = mix(base, gls, m);
+  float lit = dot(out_, normalize(vec2(-.55, -.85)));   // light from the top left
+  col += m * rim * rim * (max(lit, 0.) * .45 + .04);
+  col -= m * rim * max(-lit, 0.) * .06;
+  col += smoothstep(.94, 1., f) * (1. - smoothstep(1., 1.07, f)) * (.2 + max(lit, 0.) * .25);  // thin bright outline
+  vec2 c = v - .5; col *= 1. - dot(c, c) * .85;        // darker corners so the words read
+  gl_FragColor = vec4(col, 1.);
+}`;
+  const sh = (type, src) => { const o = gl.createShader(type); gl.shaderSource(o, src); gl.compileShader(o); if (!gl.getShaderParameter(o, gl.COMPILE_STATUS)) { console.log('[glass]', gl.getShaderInfoLog(o)); return null; } return o; };
+  const vs = sh(gl.VERTEX_SHADER, VS), fsh = sh(gl.FRAGMENT_SHADER, FS);
+  if (!vs || !fsh) return null;
+  const pr = gl.createProgram(); gl.attachShader(pr, vs); gl.attachShader(pr, fsh); gl.linkProgram(pr);
+  if (!gl.getProgramParameter(pr, gl.LINK_STATUS)) return null;
+  gl.useProgram(pr);
+  const buf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
+  const aLoc = gl.getAttribLocation(pr, 'a'); gl.enableVertexAttribArray(aLoc); gl.vertexAttribPointer(aLoc, 2, gl.FLOAT, false, 0, 0);
+  const U = (n) => gl.getUniformLocation(pr, n);
+  const uB = U('b'), uAsp = U('asp'), uT = U('t'), uZoom = U('zoom');
+  gl.uniform1i(U('clearTex'), 0); gl.uniform1i(U('frostTex'), 1);
+  const texs = [gl.createTexture(), gl.createTexture()];
+  texs.forEach((tx) => { gl.bindTexture(gl.TEXTURE_2D, tx);
+    for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v); });
+  // the blobs' paths: each its own speed, size and timing, so the shape never repeats
+  const blobs = Array.from({ length: 9 }, (_, i) => {
+    const r = seeded(i * 7 + 3);
+    return { ax: .26 + r() * .2, ay: .22 + r() * .2, fx: .035 + r() * .07, fy: .04 + r() * .07, px: r() * 6.28, py: r() * 6.28,
+             rb: .075 + r() * .06, fr: .12 + r() * .18, pr: r() * 6.28, st: .55 + r() * 1.3 };
+  });
+  const bArr = new Float32Array(40);
+  // touch: each blob can be pushed off its path (o = offset, v = speed) and springs back
+  for (const o of blobs) Object.assign(o, { ox: 0, oy: 0, vx: 0, vy: 0, x: 0, y: 0, r: 0 });
+  const touch = { x: 0, y: 0, lastMove: -1e9, grab: -1, gx: 0, gy: 0, drop: 0, dropR: 0, px: 0, py: 0, pt: 0, vx: 0, vy: 0 };
+  let lastT = 0;
+  const toGlass = (e) => [e.clientX / innerHeight, e.clientY / innerHeight];
+  const view = $('#v-word');
+  view.addEventListener('pointermove', (e) => {
+    const [x, y] = toGlass(e), now = performance.now(), dt = Math.max(1, now - touch.pt) / 1000;
+    touch.vx = (x - touch.x) / dt; touch.vy = (y - touch.y) / dt; touch.pt = now;
+    touch.x = x; touch.y = y; touch.lastMove = now;
+  });
+  view.addEventListener('pointerdown', (e) => {
+    if (e.button !== 0 || e.target.closest('.mode-btn, .corner')) return;
+    const [x, y] = toGlass(e); touch.x = x; touch.y = y; touch.lastMove = performance.now();
+    // inside a piece of glass: pick up the blob that makes most of it
+    let best = -1, bestF = 0, total = 0;
+    blobs.forEach((o, i) => { const d2 = (o.x - x) ** 2 + (o.y - y) ** 2 + 1e-4, f = o.r * o.r / d2; total += f; if (f > bestF) { bestF = f; best = i; } });
+    if (total > .8 && best >= 0) {
+      touch.grab = best; touch.gx = blobs[best].x - x; touch.gy = blobs[best].y - y;
+      view.setPointerCapture(e.pointerId); view.style.cursor = 'grabbing';
+    } else { // on the clear cover: a ripple pushes the glass away, and a drop of glass splashes up
+      for (const o of blobs) {
+        const dx = o.x - x, dy = o.y - y, d = Math.hypot(dx, dy) + .02, k = 1.6 * Math.exp(-d / .3);
+        o.vx += dx / d * k; o.vy += dy / d * k;
+      }
+      touch.drop = 1;
+    }
+  });
+  const release = (e) => {
+    if (touch.grab < 0) return;
+    const o = blobs[touch.grab]; o.vx = Math.max(-3, Math.min(3, touch.vx)); o.vy = Math.max(-3, Math.min(3, touch.vy)); // throw it
+    touch.grab = -1; view.style.cursor = '';
+    try { view.releasePointerCapture(e.pointerId); } catch { }
+  };
+  view.addEventListener('pointerup', release); view.addEventListener('pointercancel', release);
+  let coverKey = null, sizeKey = '', ready = false;
+  function paint(img, tex, filter, w, h) {
+    const c = document.createElement('canvas'); c.width = w; c.height = h;
+    const x = c.getContext('2d'); x.filter = filter;
+    const sc = Math.max(w / img.width, h / img.height) * 1.06, dw = img.width * sc, dh = img.height * sc;
+    x.drawImage(img, (w - dw) / 2, (h - dh) / 2, dw, dh);
+    gl.activeTexture(tex === 0 ? gl.TEXTURE0 : gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, texs[tex]);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, c);
+  }
+  function loadCover(url, key, w, h) {
+    const img = new Image();
+    img.onload = () => { if (coverKey !== key) return;
+      paint(img, 0, 'blur(2px) saturate(1.15) brightness(.82)', w, h);
+      paint(img, 1, 'blur(7px) saturate(1.35) brightness(.95)', w, h); ready = true; };
+    img.src = url;
+  }
+  return {
+    draw(now) {
+      const cover = wordBgSource();
+      if (!cover) { $('#v-word').classList.remove('gl'); return false; }
+      const scale = Math.min(1, 1280 / innerWidth), w = Math.round(innerWidth * scale), h = Math.round(innerHeight * scale);
+      if (w + 'x' + h !== sizeKey) { sizeKey = w + 'x' + h; cv.width = w; cv.height = h; gl.viewport(0, 0, w, h); coverKey = null; }
+      if (coverKey !== cover + w) { coverKey = cover + w; loadCover(cover, coverKey, Math.round(w * .75), Math.round(h * .75)); }
+      if (!ready) return false;
+      $('#v-word').classList.add('gl');
+      const t = now / 1000, asp = innerWidth / innerHeight, beat = (H.s.settings.beat !== false && H.s.playing) ? H.beat : 0;
+      const dt = Math.min(.05, lastT ? (now - lastT) / 1000 : .016); lastT = now;
+      blobs.forEach((o, i) => { // each wanders on two mixed waves, so the paths never look like loops
+        const px = asp * (.5 + o.ax * Math.sin(t * o.fx + o.px) + .07 * Math.sin(t * o.fx * 2.7 + o.py));
+        const py = .5 + o.ay * Math.sin(t * o.fy + o.py) + .06 * Math.sin(t * o.fy * 2.3 + o.px);
+        if (touch.grab === i) { // held: follows the pointer closely
+          const tx = touch.x + touch.gx - px, ty = touch.y + touch.gy - py;
+          o.vx = (tx - o.ox) * 18; o.vy = (ty - o.oy) * 18;
+        } else { // let go: a soft spring pulls it back to its path, with a little wobble
+          o.vx += (-o.ox * 5 - o.vx * 2.2) * dt; o.vy += (-o.oy * 5 - o.vy * 2.2) * dt;
+        }
+        o.ox += o.vx * dt; o.oy += o.vy * dt;
+        const moving = Math.min(1, Math.hypot(o.vx, o.vy) * .8);
+        o.x = px + o.ox; o.y = py + o.oy;
+        o.r = o.rb * (1 + .3 * Math.sin(t * o.fr + o.pr)) * (1 + beat * .05) * (touch.grab === i ? 1.12 : 1);
+        bArr[i * 4] = o.x; bArr[i * 4 + 1] = o.y; bArr[i * 4 + 2] = o.r;
+        bArr[i * 4 + 3] = o.st * (1 + .25 * Math.sin(t * o.fr * .7 + o.px)) * (1 + moving * .5); // stretches while it flies
+      });
+      // a small drop of glass under the pointer while it moves, and a splash on a click
+      const active = now - touch.lastMove < 1400 && touch.grab < 0;
+      touch.drop = Math.max(0, touch.drop - dt * 1.4);
+      const want = (active ? .04 : 0) + touch.drop * .11;
+      touch.dropR += (want - touch.dropR) * Math.min(1, dt * 7);
+      bArr[36] = touch.x; bArr[37] = touch.y; bArr[38] = Math.max(.0001, touch.dropR); bArr[39] = 1;
+      gl.uniform4fv(uB, bArr); gl.uniform1f(uAsp, asp); gl.uniform1f(uT, t); gl.uniform1f(uZoom, 1.05 + .035 * Math.sin(t * .07));
+      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+      return true;
+    },
+  };
+})();
+
+// ---------- Spotlight ----------
+// Every word of the song in one list; the word being sung is big in the middle, the one before sits small
+// above it, the next one waits in italics below. Words glide between those places (CSS transitions).
+let wList = null, wListKey = null;
+const wEls = new Map(); // word index -> element
+function wordList() {
+  if (wList && wListKey === lastKey) return wList;
+  wListKey = lastKey; wList = []; wSig = '';
+  H.lines().forEach((l, li) => {
+    if (l.gap || !l.words.length) wList.push({ w: '♪', t: l.t, li });
+    else for (const w of l.words) wList.push({ w: w.w, t: w.t, li });
+  });
+  for (const el of wEls.values()) el.remove();
+  wEls.clear();
+  return wList;
+}
+function wordEl(i, text, role) {
+  let el = wEls.get(i);
+  if (!el) {
+    el = document.createElement('div'); el.className = 'ww ' + role.split(' ').map(c => 'r-' + c).join(' '); el.textContent = text;
+    $('#w-words').appendChild(el); wEls.set(i, el);
+    el.style.transition = 'none'; el._born = true;
+  }
+  return el;
+}
+let wCur = -2, wSig = '', wGlassKey = '';
+function drawWord(p, now) {
+  const list = wordList(), W = innerWidth, Hh = innerHeight;
+  // which word is being sung
+  let lo = 0, hi = list.length - 1, cur = -1;
+  const pe = p + 90;
+  while (lo <= hi) { const m = (lo + hi) >> 1; if (list[m].t <= pe) { cur = m; lo = m + 1; } else hi = m - 1; }
+  if (!list.length) cur = -1;
+  const sig = cur + '|' + W + 'x' + Hh + '|' + list.length + '|' + (H.s.settings.textScale || 1);
+  if (sig !== wSig) {
+    wSig = sig;
+    if (!list.length) { // no lyrics: one quiet message
+      for (const [k, el] of wEls) if (k !== -1) { el.remove(); wEls.delete(k); }
+      const el = wordEl(-1, H.lyricMessage() || '♪', 'cur msg2'); el.textContent = H.lyricMessage() || '♪';
+      el.className = 'ww r-cur msg2';
+      el.style.transform = `translate(${(W - el.offsetWidth) / 2}px, ${(Hh - el.offsetHeight) / 2}px)`;
+    } else {
+      const neg = wEls.get(-1); if (neg) { neg.remove(); wEls.delete(-1); }
+      const c = Math.max(0, cur), ci = cur < 0 ? -1 : cur; // before the first word: the first word waits as "next"
+      const roles = new Map();
+      if (ci >= 0) roles.set(ci, 'cur');
+      if (ci - 1 >= 0) roles.set(ci - 1, 'prev');
+      if (ci - 2 >= 0) roles.set(ci - 2, 'gone');
+      if (ci + 1 < list.length) roles.set(ci + 1, 'next');
+      if (ci + 2 < list.length) roles.set(ci + 2, 'later');
+      // size and place the big word first; the others line up with its edges
+      const els = new Map();
+      for (const [i, r] of roles) els.set(i, wordEl(i, list[i].w, r));
+      const size = (el) => [el.offsetWidth, el.offsetHeight];
+      const big = els.get(ci) || els.get(ci + 1);
+      const [bw, bh] = size(big);
+      const bs = Math.min(1, (W * .78) / bw, (Hh * .4) / bh);
+      const bx = (W - bw * bs) / 2, by = (Hh - bh * bs) / 2 - Hh * .02;
+      const small = .34;
+      const place = { };
+      place.cur = (w, h) => [bx, by, bs];
+      place.prev = (w, h) => { const s = Math.min(small, (W * .6) / w); return [Math.min(bx, W - w * s - W * .06), by - h * s * .92, s]; };
+      place.gone = (w, h) => { const s = small * .8; return [Math.min(bx, W - w * s - W * .06), by - h * small - h * s * .9 - 30, s]; };
+      place.next = (w, h) => { const s = Math.min(small * 1.05, (W * .6) / w); return [Math.max(W * .06, bx + bw * bs - w * s), by + bh * bs + h * s * .02, s]; };
+      place.later = (w, h) => { const s = small * .8; return [Math.max(W * .06, bx + bw * bs - w * s), by + bh * bs + h * small + 20, s]; };
+      if (ci < 0) place.next = place.cur; // nothing sung yet: the first word sits in the middle, dimmed
+      for (const [i, el] of els) {
+        const r = roles.get(i), [w, h] = size(el), [x, y, s] = place[r](w, h);
+        el.className = 'ww r-' + r + (ci < 0 && r === 'next' ? ' r-prev' : '');
+        el.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) scale(${s.toFixed(4)})`;
+        if (el._born) { el._born = false; el.getBoundingClientRect(); el.style.transition = ''; }
+      }
+      // words that left the screen are removed once they have faded
+      for (const [k, el] of wEls) if (!roles.has(k)) { wEls.delete(k); el.className = 'ww r-gone'; setTimeout(() => el.remove(), 800); }
+    }
+  }
+  if (wfx && wfx.draw(now)) return;
+  // fallback without WebGL: a big lens drifting slowly over the cover
+  const g = $('#w-glass'), gw = Math.round(Math.min(W * .34, Hh * .5)), gh = Math.round(gw * 1.3);
+  const key = gw + 'x' + gh;
+  if (key !== wGlassKey) { wGlassKey = key; g.style.width = gw + 'px'; g.style.height = gh + 'px'; g.style.borderRadius = (gw * .48) + 'px';
+    H.glass(g, { radius: gw * .48, bezel: gw * .3, strength: 110, blur: .4, tone: 'saturate(1.35) brightness(1.08)' }); }
+  const t = now / 1000, pulse = (H.s.settings.beat !== false && H.s.playing) ? H.beat * 6 : 0;
+  const gx = W * (.5 + .36 * Math.sin(t * .061)) - gw / 2, gy = Hh * (.5 + .2 * Math.sin(t * .083 + 1.3)) - gh / 2 - pulse;
+  g.style.transform = `translate(${gx.toFixed(1)}px, ${gy.toFixed(1)}px) rotate(${(Math.sin(t * .05) * 14).toFixed(2)}deg)`;
+}
+
+// ---------- frame loop ----------
+let angle = 0, lastT = performance.now();
+function frame(now) {
+  const dt = (now - lastT) / 1000; lastT = now;
+  const p = H.pos(), t = H.s.track;
+  document.documentElement.style.setProperty('--accent', H.accent());
+  const idx = H.lineIndex(p), changed = idx !== renderedIdx;
+  renderedIdx = idx;
+  const line = H.lines()[idx];
+
+  const rp = H.rawPos();
+  if (t && t.dur) {
+    $$('.fill').forEach(el => el.style.width = (rp / t.dur * 100) + '%');
+    $$('.cur').forEach(el => el.textContent = H.fmt(rp));
+  }
+  const st = H.s.settings;
+  drawSeeThrough();
+  if (st.blobs !== false && blobCanvas.isConnected) drawBlobs(now);
+  blobCanvas.style.display = st.blobs === false ? 'none' : '';
+  const beatOn = st.beat !== false && H.s.playing;
+  document.documentElement.style.setProperty('--bt', beatOn ? H.beat.toFixed(3) : 0);
+  document.documentElement.style.setProperty('--lv', beatOn ? H.level.toFixed(3) : 0);
+  const cleanView = mode === 'terminal' || mode === 'word' || (mode === 'lock' && document.body.classList.contains('wall'));
+  $('#edge').style.opacity = beatOn && !cleanView ? (.15 + H.level * .5 + H.beat * .35).toFixed(3) : 0;
+
+  if (mode === 'karaoke') {
+    const rows = $$('#k-lines .kl[data-i]');
+    if (changed && rows.length) {
+      rows.forEach((r, i) => { r.classList.toggle('on', i === idx); r.classList.toggle('near', Math.abs(i - idx) === 1); });
+      rows.forEach((r, i) => { if (i !== idx && r.dataset.w && !r._restore) r._restore = setTimeout(() => { r._restore = null; if (!r.classList.contains('on') && r.dataset.w) { r.textContent = r.dataset.w; delete r.dataset.w; } }, 650); });
+      const cur = rows[Math.max(0, idx)];
+      if (cur && line && !line.gap) { clearTimeout(cur._restore); cur._restore = null; if (!cur.dataset.w) cur.dataset.w = cur.textContent; cur.innerHTML = wordsHtml(line); }
+      if (cur) $('#k-lines').style.transform = `translateY(${-cur.offsetTop - cur.offsetHeight / 2}px)`;
+    }
+    if (rows[idx]) fillWords(rows[idx], line, p);
+    moveCard(rows[Math.max(0, idx)]);
+  } else if (mode === 'stars') drawStars(p, now);
+  else if (mode === 'lens') drawLens(p, idx, changed || !$('#lens-line').innerHTML);
+  else if (mode === 'terminal') drawTerminal(p);
+  else if (mode === 'word') drawWord(p, now);
+  else if (mode === 'turntable' || mode === 'sleeve') {
+    if (H.s.playing) angle = (angle + dt * 200) % 360; // 33⅓ rpm
+    $$('.spin').forEach(el => el.style.transform = `rotate(${angle}deg)`);
+    const ln = $('#tt-line');
+    if (changed || !ln.innerHTML) ln.innerHTML = line ? wordsHtml(line) : `<span class="msg">${esc(H.lyricMessage())}</span>`;
+    fillWords(ln, line, p);
+  } else if (mode === 'lock') {
+    const d = new Date();
+    $('#time').textContent = d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }).replace(/\s*[AaPp]\.?\s?[Mm]\.?$/, '');
+    $('#date').textContent = d.toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'long' });
+    const ln = $('#lock-line');
+    if (changed || !ln.innerHTML) {
+      ln.innerHTML = line ? wordsHtml(line) : `<span class="msg">${esc(H.lyricMessage())}</span>`;
+      const L = H.lines();
+      $('#ll-prev').textContent = L[idx - 1] ? L[idx - 1].text : '';
+      $('#ll-cur').innerHTML = line ? wordsHtml(line) : esc(H.lyricMessage() || '♪');
+      $('#ll-next').textContent = L[idx + 1] ? L[idx + 1].text : '';
+    }
+    fillWords(ln, line, p); fillWords($('#ll-cur'), line, p);
+  }
+  requestAnimationFrame(frame);
+}
+
+H.init().then(() => { setMode((H.s.settings && H.s.settings.stageMode) || 'karaoke', false); requestAnimationFrame(frame); });
+</script>
+</body>
+</html>
