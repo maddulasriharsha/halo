@@ -1,6 +1,6 @@
 {
   "name": "halo",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Now-playing island and word-by-word lyrics for Spotify and Apple Music on Windows",
   "main": "main.js",
   "private": true,
@@ -47,7 +47,8 @@
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
       "shortcutName": "Halo",
-      "runAfterFinish": true
+      "runAfterFinish": true,
+      "artifactName": "${productName}-Setup-${version}.${ext}"
     },
     "mac": {
       "target": [
@@ -64,7 +65,8 @@
     "dmg": {
       "title": "Halo",
       "artifactName": "${productName}-${version}-${arch}.${ext}"
-    }
+    },
+    "afterPack": "build/adhoc-sign.js"
   },
   "dependencies": {
     "koffi": "^2.16.4"

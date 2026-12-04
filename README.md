@@ -7,20 +7,20 @@ Get the newest version from the [Releases page](https://github.com/maddulasrihar
 
 | Your computer | File |
 |---|---|
-| Windows 10 / 11 | `Halo-Setup-1.0.0.exe` |
-| Mac with Apple Silicon (M1, M2, M3, M4…) | `Halo-1.0.0-arm64.dmg` |
-| Mac with an Intel chip | `Halo-1.0.0-x64.dmg` |
+| Windows 10 / 11 | `Halo-Setup-<version>.exe` |
+| Mac with Apple Silicon (M1, M2, M3, M4…) | `Halo-<version>-arm64.dmg` |
+| Mac with an Intel chip | `Halo-<version>-x64.dmg` |
 
 To check which kind of Mac you have, open the Apple menu → **About This Mac**. "Chip: Apple M…" means Apple Silicon, and "Processor: Intel…" means Intel.
 
 ## Install on Windows
-1. Run `Halo-Setup-1.0.0.exe`. It adds Halo to the Start menu and desktop.
+1. Run `Halo-Setup-<version>.exe`. It adds Halo to the Start menu and desktop.
 2. Windows SmartScreen may warn that the app is unknown, because Halo isn't signed with a paid certificate. Click **More info → Run anyway**.
 3. Halo lives in the system tray at the bottom right. Play a song in Spotify or Apple Music and the island appears at the top.
 
 ## Install on Mac
 1. Open the `.dmg` and drag **Halo** into **Applications**.
-2. Open Halo. It isn't signed with a paid Apple developer certificate, so macOS blocks it the first time:
+2. Open Halo **from Applications**, not from inside the disk image. It isn't signed with a paid Apple developer certificate, so macOS blocks it the first time:
    - Try right-click Halo → **Open** → **Open**.
    - If that's blocked, go to **System Settings → Privacy & Security**, scroll down, and click **Open Anyway** next to Halo.
    - If macOS says **"Halo is damaged and can't be opened"**, the app isn't really damaged. macOS says this about downloaded apps that aren't signed. Open **Terminal**, run this command once, then open Halo again:
