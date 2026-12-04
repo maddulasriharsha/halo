@@ -2,20 +2,41 @@
 
 Now-playing island and word-by-word lyrics for Spotify and Apple Music on Windows 10/11 and macOS.
 
-## Install / run
-- **Installer**: run `dist\Halo Setup 1.0.0.exe`. It adds Halo to the Start menu and desktop. No Node.js needed.
-- **From the source**: double-click **Start Halo.cmd** (needs Node.js; installs Electron the first time).
-- **Build the installer yourself**: `npm install` then `npm run dist`.
+## Download
+Get the newest version from the [Releases page](https://github.com/maddulasriharsha/halo/releases/latest):
 
-## Mac
-- **Run from this folder**: install Node.js from https://nodejs.org, then in Terminal type `bash ` and drag
-  **Start Halo.command** in, press Return. Halo appears in the menu bar.
-- **Build a .dmg**: a Mac is needed to build Mac apps. Either run `npm install` then `npm run dist:mac` on a Mac, or put
-  this folder on GitHub and run **Actions → Build Halo**; the .dmg (Apple Silicon and Intel) appears under Artifacts.
-- The app isn't signed by Apple, so the first time: right-click Halo → Open → Open.
-- macOS asks to let Halo control Spotify / Music: allow it, that's how Halo reads the song.
-- On Mac for now: no Windows lock-screen picture, no see-through glass, no beat effects (macOS doesn't let apps
-  hear the computer's sound without extra software). Everything else works the same; shortcuts use ⌃⌥ (Control+Option).
+| Your computer | File |
+|---|---|
+| Windows 10 / 11 | `Halo-Setup-1.0.0.exe` |
+| Mac with Apple Silicon (M1, M2, M3, M4…) | `Halo-1.0.0-arm64.dmg` |
+| Mac with an Intel chip | `Halo-1.0.0-x64.dmg` |
+
+To check which kind of Mac you have, open the Apple menu → **About This Mac**. "Chip: Apple M…" means Apple Silicon, and "Processor: Intel…" means Intel.
+
+## Install on Windows
+1. Run `Halo-Setup-1.0.0.exe`. It adds Halo to the Start menu and desktop.
+2. Windows SmartScreen may warn that the app is unknown, because Halo isn't signed with a paid certificate. Click **More info → Run anyway**.
+3. Halo lives in the system tray at the bottom right. Play a song in Spotify or Apple Music and the island appears at the top.
+
+## Install on Mac
+1. Open the `.dmg` and drag **Halo** into **Applications**.
+2. Open Halo. It isn't signed with a paid Apple developer certificate, so macOS blocks it the first time:
+   - Try right-click Halo → **Open** → **Open**.
+   - If that's blocked, go to **System Settings → Privacy & Security**, scroll down, and click **Open Anyway** next to Halo.
+   - If macOS says **"Halo is damaged and can't be opened"**, the app isn't really damaged. macOS says this about downloaded apps that aren't signed. Open **Terminal**, run this command once, then open Halo again:
+     ```
+     xattr -cr /Applications/Halo.app
+     ```
+3. When macOS asks whether Halo may control **Spotify** or **Music**, click **OK**. That's how Halo reads the song and controls play and pause.
+4. Halo lives in the **menu bar** at the top right, not in the Dock. Play a song and the island appears at the top. On MacBooks with a notch, it grows out of the notch.
+5. Shortcuts use ⌃⌥ (Control+Option) where Windows uses Ctrl+Alt.
+
+Everything works on Mac except the beat effects, which need a newer macOS method for capturing the computer's sound. The Mac version is new, so please report problems in [Issues](https://github.com/maddulasriharsha/halo/issues).
+
+## Run or build from the source
+- **Windows:** double-click **Start Halo.cmd**. It needs Node.js and installs Electron the first time. To build the installer, run `npm install` then `npm run dist`.
+- **Mac:** install Node.js from https://nodejs.org. In Terminal, type `bash `, drag **Start Halo.command** in and press Return. To build the disk image on a Mac, run `npm install` then `npm run dist:mac`.
+- **GitHub:** **Actions → Build Halo → Run workflow** builds both installers on GitHub's machines; the files appear under Artifacts. Pushing a tag like `v1.0.1` also adds the installers to that tag's release.
 
 ## What's in it
 - **Island**: a black pill at the top of the screen. Hover to peek (song + live lyric line), click to open the full

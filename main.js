@@ -212,11 +212,29 @@ function simplifyTitle(t) {
   return t.replace(/\s*[\(\[][^\)\]]*(feat|from|with|remaster|version|edit|live)[^\)\]]*[\)\]]/ig, '')
           .replace(/\s+-\s+.*(remaster|version|edit|live|mix).*$/i, '').trim();
 }
+// Indian film songs often come in several languages under one title (Telugu, Hindi, Tamil...).
+// The player usually says which one in the album or title, e.g. "Peddi ... - TELUGU".
+const SCRIPTS = { telugu: /[ఀ-౿]/g, hindi: /[ऀ-ॿ]/g, tamil: /[஀-௿]/g, kannada: /[ಀ-೿]/g,
+  malayalam: /[ഀ-ൿ]/g, bengali: /[ঀ-৿]/g, punjabi: /[਀-੿]/g, gujarati: /[઀-૿]/g, odia: /[଀-୿]/g };
+const LANG_SCRIPT = { marathi: 'hindi', bhojpuri: 'hindi' };
+function wantedScript(t) {
+  const txt = `${t.title} ${t.artist} ${t.album}`.toLowerCase();
+  for (const l of [...Object.keys(SCRIPTS), ...Object.keys(LANG_SCRIPT)]) if (new RegExp(`(^|[^a-z])${l}([^a-z]|$)`).test(txt)) return LANG_SCRIPT[l] || l;
+  for (const [l, re] of Object.entries(SCRIPTS)) if ((t.title.match(re) || []).length >= 2) return l; // title written in that script
+  return null;
+}
+function scriptOf(text) {
+  let best = 'latin', n = 15;
+  for (const [l, re] of Object.entries(SCRIPTS)) { const c = (String(text).match(re) || []).length; if (c > n) { best = l; n = c; } }
+  return best;
+}
+
 async function fetchLyrics(t) {
   const key = t.key;
   if (lyricCache.has(key)) { lyrics = lyricCache.get(key); pushAll(); return; }
-  const saved = diskGet(key);
-  if (saved && !(saved.status === 'missing' && Date.now() - saved.at > 3 * 864e5)) {
+  const saved = diskGet(key), want = wantedScript(t);
+  const wrongScript = saved && saved.synced && want && scriptOf(saved.synced) !== want && scriptOf(saved.synced) !== 'latin';
+  if (saved && !wrongScript && !(saved.status === 'missing' && Date.now() - saved.at > 3 * 864e5)) {
     const r = saved.synced ? { status: 'ok', lines: parseLrc(saved.synced, t.dur) } : { status: saved.status || 'missing', lines: [] };
     lyricCache.set(key, r); lyrics = r; pushAll(); return;
   }
@@ -225,18 +243,27 @@ async function fetchLyrics(t) {
   const durS = t.dur ? Math.round(t.dur / 1000) : null;
   const q = (o) => new URLSearchParams(Object.fromEntries(Object.entries(o).filter(([, v]) => v))).toString();
   const get = (url) => getJson(url).catch(() => { failed++; return null; });
+  // Score each version: closest length wins, but lyrics in the song's own language come first, and lyrics
+  // in a different Indian script are never used when the language is known.
+  const score = (x) => {
+    let v = Math.abs((x.duration || durS || 0) - (durS || 0));
+    if (want) { const sc = scriptOf(x.syncedLyrics); v += sc === want ? -100 : sc === 'latin' ? 30 : 1e4; }
+    return v;
+  };
   const best = (list) => {
     if (!Array.isArray(list)) return null;
-    const synced = list.filter(x => x.syncedLyrics);
-    synced.sort((a, b) => Math.abs((a.duration || 0) - (durS || 0)) - Math.abs((b.duration || 0) - (durS || 0)));
-    return synced.length && (!durS || Math.abs((synced[0].duration || durS) - durS) < 15) ? synced[0] : null;
+    const ok = list.filter(x => x && x.syncedLyrics && (!durS || Math.abs((x.duration || durS) - durS) < 15) && score(x) < 5e3);
+    ok.sort((a, b) => score(a) - score(b));
+    return ok[0] || null;
   };
-  // The exact lookup and the first search run at the same time.
-  const [exact, list] = await Promise.all([
+  // The exact lookup and the searches run at the same time; with a known language the title-only
+  // search brings in every language version to choose from.
+  const [exact, list, wide] = await Promise.all([
     get(`https://lrclib.net/api/get?${q({ track_name: t.title, artist_name: t.artist, album_name: t.album, duration: durS })}`),
     get(`https://lrclib.net/api/search?${q({ track_name: t.title, artist_name: t.artist })}`),
+    want ? get(`https://lrclib.net/api/search?${q({ track_name: simplifyTitle(t.title) })}`) : null,
   ]);
-  hit = exact && exact.syncedLyrics ? exact : best(list);
+  hit = best([exact, ...(Array.isArray(list) ? list : []), ...(Array.isArray(wide) ? wide : [])]);
   if (!hit) {
     const firstArtist = t.artist.split(/,|&| x | feat.? /i)[0].trim();
     for (const p of [{ track_name: simplifyTitle(t.title), artist_name: firstArtist }, { q: `${simplifyTitle(t.title)} ${firstArtist}` }]) {

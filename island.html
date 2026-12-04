@@ -236,10 +236,10 @@ H.on((s) => {
 let lockSent = null;
 H.on((s) => {
   const t = s.track, on = s.settings && s.settings.lockCover;
-  const k = t && t.cover ? t.key + '|' + on : null;
+  const k = t && t.cover ? t.key + '|' + on + '|' + t.cover.length : null; // a late, corrected cover is sent again
   if (!k || k === lockSent) return;
   lockSent = k;
-  if (on) composeLock(t).then(data => window.halo.lockImage(t.key, data));
+  if (on) composeLock(t).then(data => window.halo.lockImage(k, data));
 });
 function composeLock(t) {
   return new Promise((res) => {

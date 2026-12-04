@@ -89,6 +89,10 @@ $pending = $stdin.ReadLineAsync()
 $lastKey = ''
 $lastCover = $null
 $coverAt = 0
+$songAt = 0
+$prevCover = $null
+$prevAlbum = ''
+$curAlbum = ''
 
 while ($true) {
   $session = $null
@@ -124,16 +128,26 @@ while ($true) {
       $info = $session.GetPlaybackInfo()
       $key = "$($props.Title)|$($props.Artist)"
       $cover = $null
+      $tick = [Environment]::TickCount
       if ($key -ne $lastKey -and $props.Title) {
         $lastKey = $key
+        $prevCover = $lastCover; $prevAlbum = $curAlbum   # the song that just ended
+        $curAlbum = "$($props.AlbumTitle)"
         $lastCover = $null
-        $coverTries = 0
+        $coverTries = 0; $coverAt = 0; $songAt = $tick
       }
-      # The app may publish the thumbnail a moment after the title, so retry a few times.
-      if ($null -eq $lastCover -and $props.Title -and $coverTries -lt 12 -and ([Environment]::TickCount - $coverAt) -gt 1000) {
-        $coverTries++; $coverAt = [Environment]::TickCount
-        $lastCover = Get-Cover $props.Thumbnail
-        $cover = $lastCover
+      # Players publish the new title first and the new picture a moment later, so for the first
+      # 6 seconds of a song keep re-reading it and send it again whenever it changes. A picture that is
+      # still the previous song's (and that song was from another album) is not taken as this song's.
+      $age = $tick - $songAt
+      if ($props.Title -and ($age -lt 6000 -or $null -eq $lastCover) -and $coverTries -lt 24 -and ($tick - $coverAt) -gt 600) {
+        $coverTries++; $coverAt = $tick
+        $c = Get-Cover $props.Thumbnail
+        if ($c) {
+          $sameAlbum = $curAlbum -and ($curAlbum -eq $prevAlbum)
+          $stale = ($c -ceq $prevCover) -and -not $sameAlbum -and $age -lt 6000
+          if (-not $stale -and $c -cne $lastCover) { $lastCover = $c; $cover = $c }
+        }
       }
       $upd = 0
       try { $upd = $tl.LastUpdatedTime.ToUnixTimeMilliseconds() } catch { }
