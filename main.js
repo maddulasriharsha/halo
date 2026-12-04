@@ -17,7 +17,7 @@ const settingsFile = () => path.join(app.getPath('userData'), 'settings.json');
 const defaults = { island: true, idleLock: true, idleSeconds: 120, color: 'album', stageMode: 'karaoke', lockCover: true,
   lensStyle: 'focus', glassPanels: true, blobs: true, beat: true, textScale: 1, offsets: {},
   islandDisplay: null, stageDisplay: null, autoStart: false, realGlass: true, globalOffset: 0, flowCard: true, glassSize: 1, lockWallpaper: false, wordBg: 'cover', wordBgFile: null, wordBgVer: 0 };
-if (IS_MAC) Object.assign(defaults, { beat: false, lockCover: false, lockWallpaper: true, notchIsland: true });
+if (IS_MAC) Object.assign(defaults, { beat: false, lockCover: false, lockWallpaper: true, notchIsland: true, idleLock: false, lockWidget: true });
 let settings = { ...defaults };
 function loadSettings() {
   try { settings = { ...defaults, ...JSON.parse(fs.readFileSync(settingsFile(), 'utf8')) }; } catch { }
@@ -358,6 +358,75 @@ ipcMain.on('island-drag', (_, phase, dx, dy) => {
   else if (phase === 'end') { const [x, y] = island.getPosition(); settings.islandPos = { x, y }; saveSettings(); dragFrom = null; sendIslandShape(); }
 });
 
+// ---------- Mac: player on the real lock screen ----------
+// macOS draws its lock screen above every normal window. Halo puts a small window in its own "space" at the
+// lock screen's level, using SkyLight, the private framework the window server itself uses (the same trick
+// other lock-screen widgets use). Private API: wrapped so any failure only means no card, never a crash.
+let lockCard = null, sky = null, skySpace = 0;
+function skyLight() {
+  if (sky !== null) return sky;
+  sky = false;
+  try {
+    const koffi = require('koffi');
+    const SL = koffi.load('/System/Library/PrivateFrameworks/SkyLight.framework/Versions/A/SkyLight');
+    const CF = koffi.load('/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation');
+    sky = {
+      conn: SL.func('int32_t SLSMainConnectionID()'),
+      create: SL.func('int32_t SLSSpaceCreate(int32_t, int32_t, int32_t)'),
+      level: SL.func('int32_t SLSSpaceSetAbsoluteLevel(int32_t, int32_t, int32_t)'),
+      show: SL.func('int32_t SLSShowSpaces(int32_t, void *)'),
+      add: SL.func('int32_t SLSSpaceAddWindowsAndRemoveFromSpaces(int32_t, int32_t, void *, int32_t)'),
+      num: CF.func('void *CFNumberCreate(void *, long, int64_t *)'),
+      arr: CF.func('void *CFArrayCreate(void *, void **, long, void *)'),
+      release: CF.func('void CFRelease(void *)'),
+    };
+  } catch (e) { console.error('[lockcard] SkyLight unavailable:', e.message); }
+  return sky;
+}
+function skyCall(n, fn) { // fn gets a one-item CFArray holding the number n
+  const num = sky.num(null, 4, [n]); // kCFNumberSInt64Type
+  const arr = sky.arr(null, [num], 1, null);
+  try { return fn(arr); } finally { sky.release(arr); sky.release(num); }
+}
+function putOnLockScreen(win) {
+  const S = skyLight(); if (!S || !win || win.isDestroyed()) return false;
+  try {
+    const wid = +String(win.getMediaSourceId()).split(':')[1];
+    if (!wid) return false;
+    const cid = S.conn();
+    if (!skySpace) {
+      skySpace = S.create(cid, 1, 0);
+      S.level(cid, skySpace, 400); // above the lock screen
+      skyCall(skySpace, (a) => S.show(cid, a));
+    }
+    skyCall(wid, (a) => S.add(cid, skySpace, a, 7));
+    return true;
+  } catch (e) { console.error('[lockcard]', e.message); return false; }
+}
+function lockCardWindow() {
+  if (lockCard && !lockCard.isDestroyed()) return lockCard;
+  const W = 380, Hh = 184, { bounds } = screen.getPrimaryDisplay();
+  lockCard = new BrowserWindow({
+    width: W, height: Hh, x: Math.round(bounds.x + (bounds.width - W) / 2), y: Math.round(bounds.y + bounds.height * .16),
+    frame: false, transparent: true, resizable: false, movable: false, skipTaskbar: true, focusable: false,
+    hasShadow: false, show: false, alwaysOnTop: true,
+    vibrancy: 'hud', visualEffectState: 'active', backgroundColor: '#00000000',
+    webPreferences: { preload: path.join(__dirname, 'preload.js'), backgroundThrottling: false },
+  });
+  lockCard.setAlwaysOnTop(true, 'screen-saver');
+  lockCard.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
+  lockCard.loadFile('lockcard.html');
+  lockCard.on('closed', () => { lockCard = null; });
+  return lockCard;
+}
+function showLockCard(force) {
+  if (!IS_MAC || (!force && settings.lockWidget === false) || !track) return;
+  const w = lockCardWindow();
+  const go = () => { w.showInactive(); putOnLockScreen(w); setTimeout(() => putOnLockScreen(w), 400); pushAll(); };
+  if (w.webContents.isLoading()) w.webContents.once('did-finish-load', go); else go();
+}
+function hideLockCard() { if (lockCard && !lockCard.isDestroyed()) lockCard.hide(); }
+
 function createIsland() {
   const { bounds } = screen.getPrimaryDisplay();
   island = new BrowserWindow({
@@ -451,6 +520,10 @@ function buildMenu() {
       if (m.checked) { backupLockScreen(); broadcast('lock-refresh'); } else restoreLockScreen();
     } },
     { label: IS_MAC ? 'Restore my original desktop picture' : 'Restore my original lock screen picture', click: () => { settings.lockCover = false; saveSettings(); restoreLockScreen(); buildMenu(); } },
+    ...(IS_MAC ? [
+      { label: 'Player on the Mac lock screen', type: 'checkbox', checked: settings.lockWidget !== false, click: (m) => applySetting('lockWidget', m.checked) },
+      { label: 'Preview lock-screen player (5 s)', enabled: !!track, click: () => { showLockCard(true); setTimeout(hideLockCard, 5000); } },
+    ] : []),
     { label: 'Show lock view when idle while music plays', type: 'checkbox', checked: settings.idleLock, click: (m) => { settings.idleLock = m.checked; saveSettings(); } },
     { label: 'Lyric colour', submenu: [
       radio('Follow album', 'color', 'album'), radio('White', 'color', '#ffffff'), radio('Pink', 'color', '#ff5fa2'),
@@ -494,6 +567,7 @@ function applySetting(k, v) {
   if (k === 'lockCover') { if (v) { backupLockScreen(); lockKey = null; } else restoreLockScreen(); }
   if (k === 'restoreLock') { delete settings.restoreLock; settings.lockCover = false; restoreLockScreen(); }
   if (k === 'autoStart') setAutoStart(v);
+  if (k === 'lockWidget' && !v) hideLockCard();
   saveSettings(); buildMenu();
 }
 function nudge(d) {
@@ -552,7 +626,9 @@ app.whenReady().then(() => {
     if (powerMonitor.getSystemIdleTime() >= settings.idleSeconds) openStage('lock');
   }, 5000);
   // Windows' own lock / sleep: re-sync after coming back.
-  powerMonitor.on('unlock-screen', () => pushAll());
+  powerMonitor.on('unlock-screen', () => { hideLockCard(); pushAll(); });
+  // Mac: the Now Playing card on the real lock screen.
+  powerMonitor.on('lock-screen', () => showLockCard());
 
   // Dev only: HALO_SHOTS=<folder> saves a screenshot of the island and every view, then quits.
   if (process.env.HALO_SHOTS) setTimeout(async () => {

@@ -88,6 +88,7 @@
 
   <h2>Lock screen</h2>
   <section>
+    <div class="row" id="lockWidgetRow" style="display:none"><div>Player on the lock screen<small>When you lock the Mac, a glass card with the song, live lyric line and play/pause appears on the real lock screen. Experimental</small></div><label class="sw"><input type="checkbox" id="lockWidget"><i></i></label></div>
     <div class="row"><div id="lockCoverLabel">Album cover on Windows lock screen<small>Changes with every song</small></div><label class="sw"><input type="checkbox" id="lockCover"><i></i></label></div>
     <div class="row"><div>Original lock screen picture</div><button class="btn" id="restoreLock">Restore it</button></div>
     <div class="row"><div>Wallpaper behind Lock view<small>Your desktop picture with a glass player on it, like the Mac lock screen. Off: the album's colours</small></div><label class="sw"><input type="checkbox" id="lockWallpaper"><i></i></label></div>
@@ -128,6 +129,8 @@ function render() {
     $('lockCoverLabel').innerHTML = 'Album cover on lock screen<small>Sets it as your desktop picture, which the Mac lock screen shows. Your own picture comes back when you turn this off or quit</small>';
     $('restoreLock').closest('.row').firstElementChild.textContent = 'Original desktop picture';
     $('notchRow').style.display = '';
+    $('lockWidgetRow').style.display = '';
+    $('lockWidget').checked = s.lockWidget !== false;
     $('notchIsland').checked = s.notchIsland !== false;
     document.querySelector('#autoStart').closest('.row').firstChild.textContent = 'Start Halo when you log in';
   }
@@ -154,7 +157,7 @@ document.querySelectorAll('#colorMode button').forEach(b => b.onclick = () => se
 $('color').oninput = (e) => set('color', e.target.value);
 $('textScale').oninput = (e) => set('textScale', +e.target.value);
 document.querySelectorAll('#lensStyle button').forEach(b => b.onclick = () => set('lensStyle', b.dataset.v));
-for (const k of ['realGlass', 'flowCard', 'glassPanels', 'blobs', 'beat', 'island', 'lockCover', 'idleLock', 'autoStart', 'lockWallpaper']) $(k).onchange = (e) => set(k, e.target.checked);
+for (const k of ['realGlass', 'flowCard', 'glassPanels', 'blobs', 'beat', 'island', 'lockCover', 'idleLock', 'autoStart', 'lockWallpaper', 'lockWidget']) $(k).onchange = (e) => set(k, e.target.checked);
 document.querySelectorAll('#wordBg button').forEach(b => b.onclick = () => set('wordBg', b.dataset.v));
 $('pickWordBg').onclick = () => window.halo.pickWordBg();
 $('notchIsland').onchange = (e) => set('notchIsland', e.target.checked);

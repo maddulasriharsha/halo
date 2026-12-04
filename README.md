@@ -52,6 +52,7 @@ Everything works on Mac except the beat effects, which need a newer macOS method
 - **Desktop**: Turntable and Sleeve.
 - **Lock view** (Ctrl+Alt+L, or after 2 min idle while music plays): big clock and a small Liquid Glass player. Turn on "Wallpaper behind Lock view" in Settings for your desktop picture behind it, like the Mac lock screen (on by default on Mac).
 - **Windows lock screen picture**: the album cover and song name on your real lock screen (Win+L), changing every song.
+- **Mac lock screen player** (experimental): when you lock the Mac, a glass card with the cover, song, live lyric line and play/pause appears on the real lock screen. Turn it off in Settings → Lock screen. Try it with the tray menu → "Preview lock-screen player".
   Your original picture is saved first; Settings → Restore it puts it back.
 - **See-through glass**: the island and full-screen views show the windows behind them, live and blurred. While it's on,
   Halo doesn't appear in screenshots or screen recordings (Settings → See-through glass to turn it off).
