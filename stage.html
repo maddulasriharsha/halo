@@ -8,15 +8,9 @@
   html, body { margin: 0; height: 100%; overflow: hidden; background: #000; color: #fff; user-select: none;
     font-family: "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif; }
   .view { position: absolute; inset: 0; display: none; }
-  /* side panel (Settings → Side Panel): it sits at the left and the view moves right, so nothing is covered */
+  /* side panel (Settings → Side Panel): floats over the left of the view, see-through; the view itself never moves */
   #sidepanel { position: fixed; left: 22px; top: 50%; transform: translateY(-50%); z-index: 45; display: none; }
   body.sidepanel #sidepanel { display: block; }
-  body.sidepanel .view { left: var(--pl, 0px); }
-  body.sidepanel #v-word { left: 0; } /* Spotlight keeps the whole screen: its word is in the middle, clear of the panel */
-  /* the backgrounds still fill the whole screen, behind the panel too */
-  body.sidepanel .view > .backdrop { left: calc(-60px - var(--pl, 0px)); }
-  body.sidepanel .view > .tint { left: calc(-1 * var(--pl, 0px)); }
-  body.sidepanel .view > .blobs { left: calc(-1 * var(--pl, 0px)); width: calc(100% + var(--pl, 0px)); }
   body[data-mode="karaoke"] #v-karaoke, body[data-mode="stars"] #v-stars, body[data-mode="lens"] #v-lens,
   body[data-mode="terminal"] #v-terminal, body[data-mode="turntable"] #v-turntable,
   body[data-mode="sleeve"] #v-sleeve, body[data-mode="lock"] #v-lock, body[data-mode="word"] #v-word { display: block; }
@@ -1200,8 +1194,7 @@ H.on((s) => {
   panelOn = on;
   document.body.classList.toggle('sidepanel', on);
   requestAnimationFrame(() => {
-    const r = document.getElementById('sidepanel').getBoundingClientRect();
-    document.body.style.setProperty('--pl', on ? Math.ceil(r.right + 26) + 'px' : '0px');
+    document.body.style.setProperty('--pl', '0px'); // the panel floats over the view; the view never moves
     dispatchEvent(new Event('resize'));
   });
 });
