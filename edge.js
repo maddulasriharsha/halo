@@ -7,7 +7,8 @@
 function HaloEdge(canvas, read) {
   const x = canvas.getContext('2d');
   let along = Math.random(), last = performance.now(), breath = 0, kick = 0;
-  const DPR = () => Math.min(2, window.devicePixelRatio || 1);
+  const DPR = () => 1; // a soft glow: drawn at 1x, which is a quarter of the work on a high-DPI screen and looks the same
+  let blank = false;
 
   // a point on the rectangle's outline, d = 0..1 going clockwise from the top-left corner
   function at(d, w, h, m) {
@@ -28,8 +29,8 @@ function HaloEdge(canvas, read) {
     const dpr = DPR(), cw = Math.round(canvas.clientWidth * dpr), ch = Math.round(canvas.clientHeight * dpr);
     if (canvas.width !== cw) canvas.width = cw;
     if (canvas.height !== ch) canvas.height = ch;
-    x.clearRect(0, 0, cw, ch);
-    if (!o || !o.mode || o.mode === 'off' || o.mode === 'beat' || o.hidden) return;
+    if (!o || !o.mode || o.mode === 'off' || o.mode === 'beat' || o.hidden) { if (!blank) { x.clearRect(0, 0, cw, ch); blank = true; } return; }
+    blank = false; x.clearRect(0, 0, cw, ch);
 
     const col = o.color || '#fff', m = 1.5 * dpr, r = (o.radius || 12) * dpr;
     breath += dt;
@@ -54,7 +55,7 @@ function HaloEdge(canvas, read) {
 
     if (o.mode === 'run') {
       along += dt * ((o.playing ? .085 : .03) + level * .12 + kick * .05);
-      const tail = .16, steps = 60;
+      const tail = .16, steps = 28;
       x.save(); x.lineCap = 'round'; x.shadowColor = col;
       for (let i = 0; i < steps; i++) { // the tail fades out behind the head
         const a0 = along - tail * (i / steps), a1 = along - tail * ((i + 1) / steps), f = 1 - i / steps;

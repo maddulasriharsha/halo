@@ -254,6 +254,9 @@ Object.assign(H, {
       get live() { return !!stream && video.readyState >= 2; },
       draw(canvas, x, y, w, h) {
         if (!this.live || !src) return false;
+        const k = video.currentTime + '|' + x + '|' + y + '|' + w + '|' + h + '|' + canvas.width;
+        if (k === canvas._seeKey) return true; // nothing new on the screen behind
+        canvas._seeKey = k;
         const kx = video.videoWidth / src.width, ky = video.videoHeight / src.height;
         // Keep the source area on the screen (slide it in at the edges; nobody sees the shift under the blur).
         const sw = Math.min(w * kx, video.videoWidth), sh = Math.min(h * ky, video.videoHeight);

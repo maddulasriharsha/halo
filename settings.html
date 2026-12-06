@@ -284,6 +284,7 @@
     <div class="card">
       <div class="row"><div>Desktop<small>Touch the left edge of the screen with the mouse and it slides out</small></div><label class="sw"><input type="checkbox" id="panelDesk"><i></i></label></div>
       <div class="row"><div>Full-screen views<small>Always there on the left; the cover and lyrics move over to make room</small></div><label class="sw"><input type="checkbox" id="panelViews"><i></i></label></div>
+      <div class="row" id="panelNoBarRow"><div>Hide the control bar<small>While the side panel is showing, the bar at the bottom stays away (the panel has the same buttons)</small></div><label class="sw"><input type="checkbox" id="panelNoBar"><i></i></label></div>
       <div class="row macOnly"><div>Lock screen<small>On the left of the real lock screen (sound output, Bluetooth and share are left out there)</small></div><label class="sw"><input type="checkbox" id="lockStrip"><i></i></label></div>
     </div>
     <h2>Buttons</h2>
@@ -323,6 +324,12 @@
       <div class="row macOnly"><div>Colour the menu bar<small>The menu bar takes the view's colours. Move the mouse to the top to use the menu</small></div><label class="sw"><input type="checkbox" id="menuBarColor"><i></i></label></div>
       <div class="row"><div>Control bar<small>Play, pause, seek, share and close at the bottom of the screen</small></div>
         <div class="seg" id="controlBar"><button data-v="hover">When the mouse moves</button><button data-v="always">Always</button><button data-v="off">Off</button></div></div>
+    </div>
+    <h2>Background</h2>
+    <div class="card">
+      <div class="row"><div>Behind the lyrics<small>For every view except Spotlight and Lock. Press B in a view to change just that one</small></div>
+        <div class="seg" id="viewBg"><button data-v="auto">Each view's own</button><button data-v="cover">Album cover</button><button data-v="desktop">Desktop</button><button data-v="custom">Your picture</button><button data-v="black">Black</button></div></div>
+      <div class="row"><div>Your picture<small id="viewBgName">None chosen yet</small></div><button class="btn" id="pickViewBg">Choose picture…</button></div>
     </div>
     <div class="cap">F switches between full screen and a window at any time. Move the mouse to the top edge for the style bar and ✕.</div>
     <h2>Styles</h2>
@@ -551,6 +558,9 @@ function render() {
   $('lpv').style.setProperty('--unsung', unMode === 'dim' ? 'rgba(255,255,255,.35)' : unMode === 'tint' ? 'color-mix(in srgb, var(--accent) 45%, rgba(255,255,255,.28))' : `color-mix(in srgb, ${un} 75%, transparent)`);
   $('lpv').classList.toggle('glow', !!s.lyricGlow);
   $('lockStrip').checked = s.lockStrip !== false; $('panelDesk').checked = s.panelDesk !== false; $('panelViews').checked = !!s.panelViews;
+  $('panelNoBar').checked = !!s.panelNoBar; $('panelNoBarRow').style.opacity = s.panelViews ? '' : .45;
+  document.querySelectorAll('#viewBg button').forEach(b => { b.classList.toggle('on', b.dataset.v === (s.viewBg || 'auto')); b.disabled = b.dataset.v === 'custom' && !s.wordBgFile; b.style.opacity = b.disabled ? .35 : ''; });
+  $('viewBgName').textContent = s.wordBgFile ? 'Chosen ✓  (the same picture Spotlight uses)' : 'None chosen yet';
   { const it = Array.isArray(s.panelItems) ? s.panelItems : ['shuffle', 'timer', 'output', 'share']; document.querySelectorAll('[data-item]').forEach(c => c.checked = it.includes(c.dataset.item)); }
   $('off-panel').textContent = s.panelDesk === false && !s.panelViews && !(MAC && s.lockStrip !== false) ? 'Off' : '';
   { const f = Array.isArray(s.islandFavs) ? s.islandFavs : ['karaoke', 'lens', 'word']; document.querySelectorAll('#islandFavs [data-fav]').forEach(b => b.classList.toggle('on', f.includes(b.dataset.fav))); }
@@ -663,6 +673,9 @@ document.querySelectorAll('#lockStyle button').forEach(b => b.onclick = () => se
 $('lockStrip').onchange = (e) => set('lockStrip', e.target.checked);
 $('panelDesk').onchange = (e) => set('panelDesk', e.target.checked);
 $('panelViews').onchange = (e) => set('panelViews', e.target.checked);
+$('panelNoBar').onchange = (e) => set('panelNoBar', e.target.checked);
+document.querySelectorAll('#viewBg button').forEach(b => b.onclick = () => { set('viewBgs', {}); set('viewBg', b.dataset.v); });
+$('pickViewBg').onclick = () => window.halo.pickWordBg(true);
 document.querySelectorAll('[data-item]').forEach(c => c.onchange = () => set('panelItems', [...document.querySelectorAll('[data-item]')].filter(x => x.checked).map(x => x.dataset.item)));
 for (const k of ['edgeLight', 'edgeColor']) document.querySelectorAll('#' + k + ' button').forEach(b => b.onclick = () => set(k, b.dataset.v));
 // live preview of the edge light (the "with the beat" style shows as a pulse here: no music to listen to)

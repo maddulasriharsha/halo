@@ -16,7 +16,7 @@
   /* the backgrounds still fill the whole screen, behind the panel too */
   body.sidepanel .view > .backdrop { left: calc(-60px - var(--pl, 0px)); }
   body.sidepanel .view > .tint { left: calc(-1 * var(--pl, 0px)); }
-  body.sidepanel .view > .blobs { left: calc(-12% - var(--pl, 0px)); width: calc(124% + var(--pl, 0px)); }
+  body.sidepanel .view > .blobs { left: calc(-1 * var(--pl, 0px)); width: calc(100% + var(--pl, 0px)); }
   body[data-mode="karaoke"] #v-karaoke, body[data-mode="stars"] #v-stars, body[data-mode="lens"] #v-lens,
   body[data-mode="terminal"] #v-terminal, body[data-mode="turntable"] #v-turntable,
   body[data-mode="sleeve"] #v-sleeve, body[data-mode="lock"] #v-lock, body[data-mode="word"] #v-word { display: block; }
@@ -26,6 +26,18 @@
   .tint { position: absolute; inset: 0; background: radial-gradient(circle at 20% 30%, color-mix(in srgb, var(--a) 35%, transparent), transparent 60%),
           radial-gradient(circle at 80% 80%, color-mix(in srgb, var(--b) 30%, transparent), transparent 60%), rgba(0,0,0,.25); }
 
+  /* the background chosen for the views: album cover, desktop wallpaper, your picture or pitch black (instead of each view's own) */
+  #vbg { position: fixed; inset: 0; display: none; background: #000 center/cover no-repeat; }
+  #vbg::after { content: ''; position: absolute; inset: 0; background: rgba(0,0,0,.4); }
+  #vbg.blur { inset: -70px; filter: blur(60px) saturate(1.45) brightness(.62); transform: scale(1.12); }
+  #vbg.blur::after { background: rgba(0,0,0,.18); }
+  body.vbg #vbg { display: block; }
+  body.vbg-black #vbg { background-image: none !important; }
+  body.vbg-black #vbg::after { display: none; }
+  body.vbg .view:not(#v-word):not(#v-lock) { background: transparent !important; }
+  body.vbg .view:not(#v-word):not(#v-lock) > .backdrop, body.vbg .view:not(#v-word):not(#v-lock) > .tint,
+  body.vbg .view:not(#v-word):not(#v-lock) > .blobs, body.vbg #fd-bg, body.vbg #po-shade { display: none !important; }
+  body[data-mode="word"] #vbg, body[data-mode="lock"] #vbg { display: none; }
   /* see-through glass: the windows behind Halo, live and blurred, instead of the album-cover background */
   #seethru { position: fixed; inset: -40px; width: calc(100% + 80px); height: calc(100% + 80px); display: none;
     filter: blur(26px) saturate(1.5) brightness(.5); pointer-events: none; }
@@ -57,7 +69,7 @@
   .btn.big svg { width: 36px; height: 36px; }
   .prog { display: flex; align-items: center; gap: 12px; font-size: 13px; font-variant-numeric: tabular-nums; opacity: .85; }
   .prog .t { flex: 1; height: 6px; border-radius: 3px; background: rgba(255,255,255,.2); position: relative; cursor: pointer; }
-  .prog .t b { position: absolute; inset: 0 auto 0 0; border-radius: 3px; background: #fff; }
+  .prog .t b { position: absolute; inset: 0; border-radius: 3px; background: #fff; transform-origin: 0 50%; transform: scaleX(0); will-change: transform; }
 
   /* ---------- Liquid Glass ---------- */
   .lg { background: rgba(255,255,255,.05);
@@ -65,10 +77,10 @@
                 inset 0 0 26px rgba(255,255,255,.10), 0 22px 60px rgba(0,0,0,.35) !important; border: none !important; }
   .lg::after { content: ''; position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
     background: linear-gradient(135deg, rgba(255,255,255,.32), transparent 32%, transparent 68%, rgba(255,255,255,.10)); mix-blend-mode: overlay; }
-  .blobs { position: absolute; inset: -12%; width: 124%; height: 124%; filter: blur(48px) saturate(1.35); opacity: .95; pointer-events: none; }
+  .blobs { position: absolute; inset: 0; width: 100%; height: 100%; opacity: .95; pointer-events: none; will-change: contents; }
   #edgefx { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 40; }
-  #edge { position: fixed; inset: 0; pointer-events: none; z-index: 40; opacity: 0; border-radius: 0;
-    box-shadow: inset 0 0 calc(40px + 80px * var(--lv, 0)) calc(2px + 10px * var(--lv, 0)) var(--accent); }
+  #edge { position: fixed; inset: 0; pointer-events: none; z-index: 40; opacity: 0; border-radius: 0; will-change: opacity;
+    box-shadow: inset 0 0 90px 7px var(--accent); }
   #toast { position: fixed; left: 50%; top: 8vh; transform: translateX(-50%) translateY(-20px); padding: 12px 22px; border-radius: 18px; z-index: 60;
     font-size: 16px; font-weight: 600; background: rgba(20,20,20,.55); backdrop-filter: blur(20px); opacity: 0; transition: opacity .25s, transform .25s; pointer-events: none; }
   #toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
@@ -141,14 +153,14 @@
   .vinyl { position: relative; width: 62vh; height: 62vh; border-radius: 50%;
     background: repeating-radial-gradient(circle, #111 0 2px, #1b1b1b 2px 4px);
     box-shadow: 0 40px 100px rgba(0,0,0,.7), inset 0 0 0 6px #0a0a0a; }
-  #v-turntable .vinyl { cursor: grab; touch-action: none; }
+  #v-turntable .vinyl { cursor: grab; touch-action: none; will-change: transform; }
   #v-turntable .vinyl:active { cursor: grabbing; }
   .vinyl::after { content: ""; position: absolute; inset: 0; border-radius: 50%;
     background: conic-gradient(from 30deg, transparent 0 20%, rgba(255,255,255,.09) 25%, transparent 30% 70%, rgba(255,255,255,.07) 75%, transparent 80%); }
   .vinyl .label { position: absolute; inset: 32%; border-radius: 50%; background: #333 center/cover; box-shadow: 0 0 0 4px rgba(0,0,0,.6); }
   .vinyl .label::after { content: ""; position: absolute; left: 50%; top: 50%; width: 12px; height: 12px; margin: -6px; border-radius: 50%; background: #000; }
   .deck { position: relative; padding: 5vh; border-radius: 28px; background: linear-gradient(145deg, #2a2a2e, #161618); box-shadow: 0 50px 120px rgba(0,0,0,.6); }
-  .arm { position: absolute; right: -2vh; top: 3vh; width: 10vh; height: 50vh; transform-origin: 50% 5vh; transition: transform 1.2s cubic-bezier(.4,0,.2,1); transform: rotate(-4deg); }
+  .arm { pointer-events: none; position: absolute; right: -2vh; top: 3vh; width: 10vh; height: 50vh; transform-origin: 50% 5vh; transition: transform 1.2s cubic-bezier(.4,0,.2,1); transform: rotate(-4deg); }
   .playing .arm { transform: rotate(18deg); }
   .sleeve { width: 46vh; height: 46vh; border-radius: 6px; background: #222 center/cover; box-shadow: 0 40px 90px rgba(0,0,0,.6); }
   .info { position: absolute; left: 0; right: 0; bottom: 6vh; text-align: center; }
@@ -216,21 +228,22 @@
   /* control bar: slides up when the mouse moves (Settings: on mouse move / always / off) */
   #ctl { position: fixed; left: 50%; bottom: 26px; transform: translate(-50%, 150%); opacity: 0; width: min(780px, 94vw); height: 62px; z-index: 55;
     display: flex; align-items: center; gap: 6px; padding: 0 12px 0 8px; border-radius: 22px; box-sizing: border-box;
-    background: rgba(22,22,28,.42); backdrop-filter: blur(30px) saturate(1.6); transition: transform .4s cubic-bezier(.2,.9,.25,1.1), opacity .3s; }
+    background: rgba(22,22,28,.5); backdrop-filter: blur(18px) saturate(1.5); transition: transform .22s cubic-bezier(.2,.9,.3,1), opacity .16s; will-change: transform, opacity; }
   body.ctl-show #ctl { transform: translate(-50%, 0); opacity: 1; }
   body[data-mode="lock"] #ctl { display: none; }
   #ctl .cv { width: 46px; height: 46px; border-radius: 12px; background: #333 center/cover; flex: none; }
   #ctl .meta { width: 150px; min-width: 0; flex: none; margin: 0 4px; }
   #ctl .meta div { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   #ctl .meta .ttl { font-size: 14px; font-weight: 700; } #ctl .meta .art { font-size: 12px; opacity: .6; }
-  #ctl .b { width: 38px; height: 38px; border-radius: 50%; display: grid; place-items: center; cursor: pointer; flex: none; }
+  #ctl .b { width: 38px; height: 38px; border-radius: 50%; display: grid; place-items: center; cursor: pointer; flex: none; transition: background .1s, transform .1s; }
+  #ctl .b:active { transform: scale(.88); background: rgba(255,255,255,.22); }
   #ctl .b:hover { background: rgba(255,255,255,.14); }
   #ctl .b svg { width: 20px; height: 20px; fill: #fff; } #ctl .b.pp svg { width: 26px; height: 26px; }
   #ctl .prog { flex: 1; font-size: 11.5px; gap: 8px; margin: 0 8px; }
   #ctl .prog .t { height: 5px; }
   #ctl .sep { width: 1px; height: 26px; background: rgba(255,255,255,.14); flex: none; margin: 0 2px; }
   body.ctl-show .mode-btn, body.ctl-show .corner { transform: translateY(-78px); }
-  .mode-btn, .corner { transition: transform .4s cubic-bezier(.2,.9,.25,1.1); }
+  .mode-btn, .corner { transition: transform .22s cubic-bezier(.2,.9,.3,1); }
   body.ctl-hide-cursor, body.ctl-hide-cursor * { cursor: none !important; }
   .hint { position: absolute; bottom: 22px; left: 0; right: 0; text-align: center; font-size: 13px; opacity: .45; }
   /* in a window: a strip along the top to move it */
@@ -238,7 +251,7 @@
 </style>
 </head>
 <body data-mode="karaoke">
-<canvas id="seethru"></canvas>
+<canvas id="seethru"></canvas><div id="vbg"></div>
 <div id="hot"></div><div id="edge"></div><canvas id="edgefx"></canvas><div id="sidepanel"></div><div id="toast"></div><div id="tip"><b class="k">TIP</b><span></span><button>Got it</button></div>
 <div id="credit">Made by Sriharsha</div>
 <div id="ctl" class="lg">
@@ -372,7 +385,7 @@ function setMode(m, tell = true) {
   lockStage = 0; showLockLayer();
   HV.reset(); if (HV.views[m] && HV.views[m].enter) HV.views[m].enter();
   if (m === 'lock') loadWallpaper();
-  placeBlobs();
+  placeBlobs(); applyViewBg();
   rebuild();
   requestAnimationFrame(applyGlass);
   if (tell) window.halo.setMode(m);
@@ -393,6 +406,7 @@ document.addEventListener('keydown', (e) => {
   if (e.key === ']') nudge(-250);     // lyrics later
   if (e.key === '\\') nudge(0);       // reset
   if ((e.key === 'b' || e.key === 'B') && mode === 'word') cycleWordBg();
+  else if ((e.key === 'b' || e.key === 'B') && mode !== 'lock') cycleViewBg();
   if (e.key === 'g' || e.key === 'G') { if (mode === 'karaoke') toggleFlowCard(); else if (mode === 'lens') toggleLensStyle(); }
   if (e.key === '-' || e.key === '=' || e.key === '+') glassSize(e.key === '-' ? -.1 : .1);
 });
@@ -409,7 +423,7 @@ const shareLyric = () => haloShare(toast);
 
 // ---- control bar ----
 let ctlTimer = null, ctlOver = false;
-function ctlMode() { return (H.s.settings && H.s.settings.controlBar) || 'hover'; }
+function ctlMode() { const st = H.s.settings || {}; if (st.panelViews && st.panelNoBar) return 'off'; return st.controlBar || 'hover'; }
 function ctlPoke(e) {
   const how = ctlMode();
   document.body.classList.remove('ctl-hide-cursor');
@@ -423,7 +437,7 @@ function ctlPoke(e) {
 document.addEventListener('mousemove', ctlPoke);
 $('#ctl').addEventListener('mouseenter', () => { ctlOver = true; });
 $('#ctl').addEventListener('mouseleave', () => { ctlOver = false; ctlPoke(); });
-H.on((s) => { const how = (s.settings && s.settings.controlBar) || 'hover'; if (how === 'always') document.body.classList.add('ctl-show'); if (how === 'off') document.body.classList.remove('ctl-show'); });
+H.on((s) => { const how = ctlMode(); if (how === 'always') document.body.classList.add('ctl-show'); if (how === 'off') document.body.classList.remove('ctl-show'); });
 $('#ctl-x').onclick = () => window.halo.closeStage();
 $('#ctl-win').onclick = () => window.halo.stageWindow();
 $('#ctl-share').onclick = () => shareLyric();
@@ -534,7 +548,7 @@ addEventListener('resize', () => requestAnimationFrame(applyGlass));
 const seeGlass = H.seeThrough({ maxWidth: 960, fps: 30 });
 const seeCv = document.getElementById('seethru');
 function drawSeeThrough() {
-  const nat = document.documentElement.classList.contains('native'), on = seeGlass.live || nat;
+  const nat = document.documentElement.classList.contains('native'), on = (seeGlass.live || nat) && viewBgKind() === 'auto';
   document.body.classList.toggle('seethru', on);
   if (!on || nat) return;
   const w = innerWidth, h = innerHeight; // the canvas is drawn bigger than the window, so blurred edges stay off-screen
@@ -546,7 +560,7 @@ function drawSeeThrough() {
 
 // Moving colour background: one canvas, moved into whichever view is showing.
 const blobCanvas = document.createElement('canvas'); blobCanvas.className = 'blobs';
-const drawBlobs = H.blobs(blobCanvas);
+const drawBlobs = H.blobs(blobCanvas); let blobAt = 0;
 function placeBlobs() {
   const view = $('#v-' + mode), bd = view && view.querySelector(':scope > .backdrop');
   if (bd) bd.after(blobCanvas); else blobCanvas.remove();
@@ -889,6 +903,36 @@ function wordBgSource() {
   return (kind !== 'cover' && wbgUrl) || (H.s.track && H.s.track.cover);
 }
 const WBG_NAMES = { cover: 'Album cover', desktop: 'Desktop wallpaper', custom: 'Your picture', black: 'Pitch black' };
+
+// ---------- every other view's background: its own look, the album cover, the wallpaper, your picture or black ----------
+const VBG_NAMES = { auto: 'The view’s own', cover: 'Album cover', desktop: 'Desktop wallpaper', custom: 'Your picture', black: 'Pitch black' };
+function viewBgKind(m = mode) {
+  const st = H.s.settings || {};
+  if (m === 'word' || m === 'lock') return 'auto';
+  const k = (st.viewBgs && st.viewBgs[m]) || st.viewBg || 'auto';
+  return k === 'custom' && !st.wordBgFile ? 'auto' : k;
+}
+let vbgSig = null;
+function applyViewBg() {
+  const st = H.s.settings || {}, kind = viewBgKind(), cover = H.s.track && H.s.track.cover;
+  const sig = kind + '|' + (kind === 'cover' ? cover : '') + '|' + (kind === 'custom' ? st.wordBgVer || 0 : '');
+  if (sig === vbgSig) return;
+  vbgSig = sig;
+  const el = $('#vbg');
+  document.body.classList.toggle('vbg', kind !== 'auto');
+  document.body.classList.toggle('vbg-black', kind === 'black');
+  el.classList.toggle('blur', kind === 'cover');
+  if (kind === 'cover') el.style.backgroundImage = cover ? `url("${cover}")` : 'none';
+  else if (kind === 'desktop' || kind === 'custom') window.halo.bgImage(kind).then(u => { if (vbgSig === sig) el.style.backgroundImage = u ? `url("${u}")` : 'none'; });
+  else el.style.backgroundImage = 'none';
+}
+function cycleViewBg() {
+  const st = H.s.settings, order = ['auto', 'cover', 'desktop'].concat(st.wordBgFile ? ['custom'] : [], ['black']);
+  const next = order[(order.indexOf(viewBgKind()) + 1) % order.length];
+  window.halo.setSetting('viewBgs', { ...(st.viewBgs || {}), [mode]: next });
+  toast(`Background: ${VBG_NAMES[next]}  ·  B${st.wordBgFile ? '' : '   (add your own picture in Settings)'}`);
+}
+H.on(() => applyViewBg());
 function cycleWordBg() {
   const st = H.s.settings, order = ['cover', 'desktop'].concat(st.wordBgFile ? ['custom'] : [], ['black']);
   const next = order[(order.indexOf(st.wordBg || 'cover') + 1) % order.length];
@@ -1170,7 +1214,8 @@ const edgeDraw = HaloEdge(document.getElementById('edgefx'), () => {
 });
 
 // ---------- frame loop ----------
-let angle = 0, lastT = performance.now();
+let angle = 0, lastT = performance.now(), progF = '', progT = '', lastBt = '', lastEo = '';
+const fillEls = $$('.fill'), curEls = $$('.cur'), kLinesEl = $('#k-lines'), edgeEl = $('#edge');
 // Turntable: drag the record to rewind or skip ahead
 HV.attachScrub($('#v-turntable .vinyl'), { getAngle: () => angle, setAngle: (a) => { angle = a; } });
 function frame(now) {
@@ -1182,20 +1227,24 @@ function frame(now) {
   const line = H.lines()[idx];
 
   const rp = H.rawPos();
-  if (t && t.dur) {
-    $$('.fill').forEach(el => el.style.width = (rp / t.dur * 100) + '%');
-    $$('.cur').forEach(el => el.textContent = H.fmt(rp));
+  if (t && t.dur) { // the progress bars: moved, not resized (no layout), and the time only rewritten when it changes
+    const f = (Math.min(1, rp / t.dur)).toFixed(4), txt = H.fmt(rp);
+    if (f !== progF) { progF = f; for (const el of fillEls) el.style.transform = `scaleX(${f})`; }
+    if (txt !== progT) { progT = txt; for (const el of curEls) el.textContent = txt; }
   }
   const st = H.s.settings;
   drawSeeThrough();
-  if (st.blobs !== false && blobCanvas.isConnected) drawBlobs(now);
-  blobCanvas.style.display = st.blobs === false ? 'none' : '';
+  if (st.blobs !== false && blobCanvas.isConnected && now - blobAt > 33) { blobAt = now; drawBlobs(now); }
+  const bd = st.blobs === false ? 'none' : '';
+  if (blobCanvas.style.display !== bd) blobCanvas.style.display = bd;
   const beatOn = st.beat !== false && H.s.playing;
-  document.documentElement.style.setProperty('--bt', beatOn ? H.beat.toFixed(3) : 0);
-  document.documentElement.style.setProperty('--lv', beatOn ? H.level.toFixed(3) : 0);
+  // the beat only goes to the two things that use it (set on the whole page, every element would be restyled every frame)
+  const bt = mode === 'karaoke' && beatOn ? H.beat.toFixed(2) : '0';
+  if (bt !== lastBt) { lastBt = bt; kLinesEl.style.setProperty('--bt', bt); }
   const cleanView = mode === 'terminal' || mode === 'word' || (mode === 'lock' && document.body.classList.contains('wall'));
   const edgeMode = st.edgeLight || 'beat';
-  $('#edge').style.opacity = edgeMode === 'beat' && beatOn && !cleanView ? (.15 + H.level * .5 + H.beat * .35).toFixed(3) : 0;
+  const eo = edgeMode === 'beat' && beatOn && !cleanView ? (.15 + H.level * .5 + H.beat * .35).toFixed(2) : '0';
+  if (eo !== lastEo) { lastEo = eo; edgeEl.style.opacity = eo; }
   edgeDraw();
 
   if (mode === 'karaoke') {

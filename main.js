@@ -17,7 +17,7 @@ process.on('unhandledRejection', (e) => console.error('[halo] error:', e && e.st
 const settingsFile = () => path.join(app.getPath('userData'), 'settings.json');
 const defaults = { island: true, idleLock: true, idleSeconds: 120, color: 'album', stageMode: 'karaoke', lockCover: true,
   lensStyle: 'focus', glassPanels: true, blobs: true, beat: true, textScale: 1, offsets: {},
-  islandDisplay: null, stageDisplay: null, autoStart: false, realGlass: true, globalOffset: 0, flowCard: true, glassSize: 1, lockWallpaper: false, wordBg: 'cover', wordBgFile: null, wordBgVer: 0,
+  islandDisplay: null, stageDisplay: null, autoStart: false, realGlass: true, globalOffset: 0, flowCard: true, glassSize: 1, lockWallpaper: false, wordBg: 'cover', wordBgFile: null, wordBgVer: 0, viewBg: 'auto', viewBgs: {}, panelNoBar: false,
   islandOpen: 'pause', islandShow: 'loaded', islandHover: 'peek', islandFavs: ['karaoke', 'word'], songPeek: false,
   lyricUnsung: 'dim', lyricGlow: false, panelDesk: false, panelViews: false, panelItems: ['shuffle', 'timer', 'output', 'share'], edgeLight: 'off', edgeColor: 'lyric', lineAnim: 'bounce', tourSeen: false, tips: true, tipNext: 0, tipAt: 0, glassHover: false, escAction: 'twice',
   controlBar: 'hover', lyricsExtra: 'off', translateTo: 'en', shareFormat: 'story', shareCopy: true,
@@ -85,7 +85,15 @@ ipcMain.handle('word-bg', async () => {
   } catch { }
   return null;
 });
-ipcMain.handle('pick-word-bg', async (e) => {
+// the other views' background (Settings → Full Screen → Background): the wallpaper or the same picture of yours
+ipcMain.handle('bg-image', async (_, kind) => {
+  try {
+    if (kind === 'desktop') return await getWallpaper();
+    if (kind === 'custom' && settings.wordBgFile && fs.existsSync(settings.wordBgFile)) return imageData(settings.wordBgFile);
+  } catch { }
+  return null;
+});
+ipcMain.handle('pick-word-bg', async (e, forViews) => {
   const { dialog } = require('electron');
   const r = await dialog.showOpenDialog(BrowserWindow.fromWebContents(e.sender), { title: 'Choose a background for Spotlight',
     properties: ['openFile'], filters: [{ name: 'Pictures', extensions: ['jpg', 'jpeg', 'png', 'webp', 'gif', 'bmp'] }] });
@@ -94,7 +102,8 @@ ipcMain.handle('pick-word-bg', async (e) => {
   for (const old of fs.readdirSync(app.getPath('userData'))) if (old.startsWith('spotlight-bg')) try { fs.unlinkSync(path.join(app.getPath('userData'), old)); } catch { }
   fs.copyFileSync(src, dest);
   settings.wordBgFile = dest; settings.wordBgVer = Date.now();
-  applySetting('wordBg', 'custom');
+  if (forViews) { settings.viewBgs = {}; applySetting('viewBg', 'custom'); } else applySetting('wordBg', 'custom');
+  pushAll();
   return true;
 });
 
@@ -1346,6 +1355,7 @@ function startApp() {
         closeStage(); await wait(700); openStage(m); await wait(2200);
         await stage.webContents.executeJavaScript(inject); await wait(1600); await shot(stage, 'v2-' + m);
         await wait(900); await shot(stage, 'v2-' + m + '-b');
+        if (process.env.HALO_SHOT_FPS) fs.appendFileSync(path.join(dir, 'fps.txt'), m + ' ' + JSON.stringify(await stage.webContents.executeJavaScript('new Promise(r => { const ts = []; const f = (t) => { ts.push(t); if (ts.length < 180) requestAnimationFrame(f); else { const d = ts.slice(1).map((t, i) => t - ts[i]); d.sort((a, b) => a - b); r({ fps: Math.round(1000 * (ts.length - 1) / (ts[ts.length - 1] - ts[0])), p95: +d[Math.floor(d.length * .95)].toFixed(1), worst: +d[d.length - 1].toFixed(1) }); } }; requestAnimationFrame(f); })')) + String.fromCharCode(10));
         if (m === 'karaoke' || m === 'lens') { // catch the new-line animation part-way
           await stage.webContents.executeJavaScript(m === 'karaoke' ? "lineAnim(document.querySelector('#k-lines .kl.on'))" : "lineAnim(document.querySelector('#lens-line'), 'span')");
           await wait(90); await shot(stage, 'v2-' + m + '-anim');
@@ -1359,6 +1369,20 @@ function startApp() {
       await settingsWin.webContents.executeJavaScript("document.querySelector('#lineAnim [data-v=jelly]').click()"); await wait(140); await shot(settingsWin, 'v2-settings-anim');
       await wait(1500); await shot(settingsWin, 'v2-settings');
       await settingsWin.webContents.executeJavaScript("document.querySelector('#lineAnim [data-v=bounce]').click()");
+    }
+    if (process.env.HALO_SHOT_SCRUB) { // drag the Turntable / Vinyl record with real mouse input and see where it seeks
+      for (const m of ['turntable', 'vinyl']) {
+        closeStage(); await wait(700); openStage(m); await wait(2500);
+        const r = await stage.webContents.executeJavaScript(`(() => { const e = document.querySelector(${JSON.stringify(m === 'turntable' ? '#v-turntable .vinyl' : '#vy-disc')}).getBoundingClientRect(); const cx = e.left + e.width / 2, cy = e.top + e.height / 2, R = Math.min(e.width, e.height) * .38; const hit = document.elementFromPoint(cx + R, cy); return { cx, cy, R, hit: hit && (hit.id || hit.className), pos: H.rawPos(), track: !!H.s.track }; })()`);
+        const before = r.pos;
+        const ev = (type, x, y) => stage.webContents.sendInputEvent({ type, x: Math.round(x), y: Math.round(y), button: 'left', clickCount: 1 });
+        ev('mouseMove', r.cx + r.R, r.cy); ev('mouseDown', r.cx + r.R, r.cy);
+        for (let k = 1; k <= 30; k++) { const a = k / 30 * Math.PI * 1.5; ev('mouseMove', r.cx + Math.cos(a) * r.R, r.cy + Math.sin(a) * r.R); await wait(16); }
+        ev('mouseUp', r.cx + Math.cos(Math.PI * 1.5) * r.R, r.cy + Math.sin(Math.PI * 1.5) * r.R); await wait(400);
+        const after = await stage.webContents.executeJavaScript('H.rawPos()');
+        fs.appendFileSync(path.join(dir, 'scrub.txt'), m + ' ' + JSON.stringify(r) + ' before ' + Math.round(before) + ' after ' + Math.round(after) + ' basePos ' + basePos + String.fromCharCode(10));
+      }
+      closeStage();
     }
     if (process.env.HALO_SHOT_WELCOME) { // the welcome tour, a tip in a view, and Settings → System
       const shot = async (w, name) => { if (!w || w.isDestroyed()) return; w.webContents.invalidate(); await wait(300); fs.writeFileSync(path.join(dir, name + '.png'), (await w.webContents.capturePage()).toPNG()); };
