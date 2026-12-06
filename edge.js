@@ -1,14 +1,14 @@
 // Edge light: a thin line of light around the whole screen (Settings → Beat Glow → Edge light).
 //   steady - the line, breathing softly
 //   pulse  - the line, pushing brighter and thicker on strong beats (a slow breath when there's no beat to hear)
-//   run    - the line, with a bright comet of light running around it (faster when the music is loud)
+//   run    - a thick bar of light hugging the edge, wrapping a corner; it lunges round on strong beats and new lyric lines
 // ("beat", the older glow that floods in from the edges with the music, is drawn by the page itself.)
 // Used by the full-screen views, the Mac lock screen and the preview in Settings.
 function HaloEdge(canvas, read) {
   const x = canvas.getContext('2d');
   let along = Math.random(), last = performance.now(), breath = 0, kick = 0;
   const DPR = () => 1; // a soft glow: drawn at 1x, which is a quarter of the work on a high-DPI screen and looks the same
-  let blank = false;
+  let blank = false, glow = null, gx = null, target = along, wasBeat = false, lastLine = null;
 
   // a point on the rectangle's outline, d = 0..1 going clockwise from the top-left corner
   function at(d, w, h, m) {
@@ -47,31 +47,54 @@ function HaloEdge(canvas, read) {
     if (o.mode === 'run') { alpha = .4 + level * .25; }
     if (!o.playing && o.mode !== 'steady') alpha *= .6;
 
+    // the running light (like the reference): a thick, bright bar of light hugging the screen's edge, about a third
+    // of the way round, so it wraps a corner in a sharp L. It rests almost still, then lunges forward clockwise on
+    // every strong beat and further when a new lyric line starts.
+    if (o.mode === 'run') {
+      if (heard && beat > .8 && !wasBeat) target += .07 + level * .06;
+      wasBeat = heard && beat > .8;
+      if (o.line !== undefined && o.line !== lastLine) { if (lastLine !== null && o.playing && o.line >= 0) target += .2; lastLine = o.line; }
+      target += (o.playing ? .012 : .003) * dt;          // a slow creep between beats
+      if (target - along > .6) along = target - .6;       // never more than a lap behind
+      const prev = along;
+      along += (target - along) * (1 - Math.exp(-dt * 7)); // the lunge: fast at first, then it settles
+      const speed = (along - prev) / Math.max(dt, .001);
+      const len = .34 + Math.min(.1, speed * .05);       // stretches a little while it's moving
+      const mm = 6 * dpr, head = along, tail = along - len, dim = o.playing ? 1 : .55;
+      // points along the bar, with the screen's corners put in exactly so it bends sharp round them
+      const W = cw - 2 * mm, Hh = ch - 2 * mm, P = 2 * (W + Hh), cs = [0, W / P, (W + Hh) / P, (2 * W + Hh) / P];
+      const ds = []; for (let i = 0; i <= 64; i++) ds.push(tail + len * i / 64);
+      for (let k = Math.floor(tail); k <= Math.ceil(head); k++) for (const c of cs) if (k + c > tail && k + c < head) ds.push(k + c);
+      ds.sort((u, v) => u - v);
+      const pts = ds.map(d => { const q = at(d, cw, ch, mm), u = (d - tail) / len; return [q[0], q[1], Math.pow(Math.sin(Math.PI * Math.min(1, u * 1.04)), .55)]; });
+      // thickest in the middle, thinning to a point at both ends
+      const bar = (c, wd, al, sc, colr) => { // in tiers: each a continuous stroke, thicker towards the middle
+        c.lineCap = 'round'; c.lineJoin = 'miter'; c.strokeStyle = colr || col;
+        for (let t = 0; t < 8; t++) {
+          const thr = .06 + t / 8 * .9; let on = false; c.beginPath();
+          for (const q of pts) if (q[2] >= thr) { if (!on) { c.moveTo(q[0] * sc, q[1] * sc); on = true; } else c.lineTo(q[0] * sc, q[1] * sc); }
+          if (!on) break;
+          c.globalAlpha = al; c.lineWidth = Math.max(.6, wd * (thr + .06)) * sc; c.stroke();
+        }
+      };
+      // the bloom: drawn small and blurred (cheap), then stretched over the screen
+      const gs = .25, gw = Math.max(1, Math.round(cw * gs)), gh = Math.max(1, Math.round(ch * gs));
+      if (!glow) { glow = document.createElement('canvas'); gx = glow.getContext('2d'); }
+      if (glow.width !== gw || glow.height !== gh) { glow.width = gw; glow.height = gh; }
+      gx.clearRect(0, 0, gw, gh); gx.filter = 'blur(2.5px)'; bar(gx, 18, .35, gs); gx.filter = 'none';
+      x.save();
+      x.globalAlpha = .75 * dim; x.drawImage(glow, 0, 0, cw, ch);
+      bar(x, 11 * dpr, dim, 1);                      // the bar itself, in its colour
+      bar(x, 3 * dpr, dim, 1, '#fff');                     // a white-hot core
+      x.restore();
+      return;
+    }
+
     x.save();
     x.strokeStyle = col; x.globalAlpha = Math.max(0, Math.min(1, alpha)); x.lineWidth = width * dpr;
     x.shadowColor = col; x.shadowBlur = blur * dpr;
     outline(cw, ch, m, r); x.stroke();
     x.restore();
-
-    if (o.mode === 'run') {
-      along += dt * ((o.playing ? .085 : .03) + level * .12 + kick * .05);
-      const tail = .16, steps = 28;
-      x.save(); x.lineCap = 'round'; x.shadowColor = col;
-      for (let i = 0; i < steps; i++) { // the tail fades out behind the head
-        const a0 = along - tail * (i / steps), a1 = along - tail * ((i + 1) / steps), f = 1 - i / steps;
-        const [x0, y0] = at(a0, cw, ch, m), [x1, y1] = at(a1, cw, ch, m);
-        x.globalAlpha = f * f * .95; x.strokeStyle = i < 4 ? '#fff' : col; x.lineWidth = (1.5 + f * 2.5) * dpr; x.shadowBlur = (6 + f * 18) * dpr;
-        x.beginPath(); x.moveTo(x0, y0); x.lineTo(x1, y1); x.stroke();
-      }
-      // the head: a small star
-      const [hx, hy] = at(along, cw, ch, m), g = x.createRadialGradient(hx, hy, 0, hx, hy, 26 * dpr);
-      g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(.18, 'rgba(255,255,255,.75)'); g.addColorStop(1, 'rgba(255,255,255,0)');
-      x.globalAlpha = 1; x.shadowBlur = 0; x.fillStyle = g; x.beginPath(); x.arc(hx, hy, 26 * dpr, 0, Math.PI * 2); x.fill();
-      x.globalAlpha = .7; x.strokeStyle = '#fff'; x.lineWidth = 1 * dpr;
-      const s = (14 + kick * 10) * dpr;
-      x.beginPath(); x.moveTo(hx - s, hy); x.lineTo(hx + s, hy); x.moveTo(hx, hy - s); x.lineTo(hx, hy + s); x.stroke();
-      x.restore();
-    }
   };
 }
 if (typeof module !== 'undefined') module.exports = { HaloEdge };

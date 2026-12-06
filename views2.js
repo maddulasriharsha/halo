@@ -1,6 +1,6 @@
 // More full-screen views (1.2). Each view is a <section class="view" id="v-…"> that this file adds to the page,
 // plus a draw() that stage.html calls every frame while the view is showing.
-//   Lyrics:  Comet  - the line of lyrics in 3D, the camera swinging across it, a bright star gliding through the words
+//   Lyrics:  Comet  - the line parts around a bright star as it's sung and slides along; the star swoops between lines
 //            Poster - the line as big stacked words, each one landing as it's sung; one word gets a coloured box
 //            Metro  - each line is a train line, its words the stations; the train runs through them in time
 //            Stack  - one huge word, the word before above it and the next word in a coloured box below
@@ -168,163 +168,146 @@ const HV = (() => {
   }
   const STAR = glowSprite('255,246,226'), WHITE = glowSprite('255,255,255');
 
-  // =================== Comet (3D) ===================
-  // The line of lyrics stands in 3D space and the camera swings across it, one way for a line and back the other way
-  // for the next, so the words lean and recede in perspective. The star glides through the words at the pace they're
-  // sung (never stopping, never jumping); long strands of light whip out from it into the depth of the scene, and dust
-  // drifts past at different depths. Everything is drawn on one canvas: words, star, light and dust.
-  const cm = { li: -9, wi: -9, words: [], old: null, sx: null, sy: null, trail: [], whips: [], dust: [], lastWhip: 0,
-    yaw: .35, pitch: .1, side: 1, tYaw: .35, tPitch: .1, swing: 0, sz: 0, born: 0 };
+  // =================== Comet ===================
+  // Like the reference: a short line of lyrics with a bright star sitting in a gap right after the word being sung.
+  // The words part to let the star through, word by word, and the whole line slides along as it's sung. When a new
+  // line starts, the old one drifts away and fades, the new one moves in, and the star swoops round through the
+  // screen to its new place, a long three-strand tail of light streaming behind it.
+  const cm = { li: -9, wi: -9, words: [], old: [], rows: 1, size: 32, offx: 0, offy: 0, sx: null, sy: null, flight: null, trail: [], dust: [], dir: 1, msg: '', born: 0 };
   const cmMeas = document.createElement('canvas').getContext('2d');
   const CF = (k, on) => `${on ? 'italic 700' : '400'} ${k.toFixed(1)}px ${SERIF}`;
-  const FOCAL = 950;
-  function cmProject(p, W, Hh) {
-    const cy = Math.cos(cm.yaw), sy = Math.sin(cm.yaw), cp = Math.cos(cm.pitch), sp = Math.sin(cm.pitch);
-    const x1 = p[0] * cy + p[2] * sy, z1 = -p[0] * sy + p[2] * cy;
-    const y2 = p[1] * cp - z1 * sp, z2 = p[1] * sp + z1 * cp;
-    const s = FOCAL / Math.max(80, FOCAL + z2);
-    return [W / 2 + x1 * s, Hh * .47 + y2 * s, s, z2];
-  }
-  // where each word sits in the scene: along a gently curved line, wrapped to two or three rows when it's long
-  function cometLay(line, W) {
-    const size = 36 * scale(), gap = size * .32, maxW = Math.min(W * .78, 1250);
-    cmMeas.font = CF(size, false);
-    const ws = line.words.map((w, i) => ({ i, text: w.w, w: cmMeas.measureText(w.w).width }));
-    const rows = []; let row = [], rw = 0;
-    for (const w of ws) { if (row.length && rw + gap + w.w > maxW) { rows.push(row); row = []; rw = 0; } rw += (row.length ? gap : 0) + w.w; row.push(w); }
-    if (row.length) rows.push(row);
-    rows.forEach((r, k) => {
-      const tot = r.reduce((s, w) => s + w.w, 0) + gap * (r.length - 1);
-      let x = -tot / 2;
-      for (const w of r) { w.x0 = x; w.x1 = x + w.w; w.y = (k - (rows.length - 1) / 2) * size * 1.6; w.row = k; x += w.w + gap; }
+  function cometLay(line, W, Hh) {
+    let size = 33 * scale();
+    const ws = line.words.map((w, i) => ({ i, text: w.w }));
+    const measure = () => { cmMeas.font = CF(size, false); const sp = cmMeas.measureText(' ').width; ws.forEach(w => { w.w = cmMeas.measureText(w.text).width; }); return sp; };
+    let sp = measure(), GAP = size * 1.7;
+    const total = () => ws.reduce((s, w) => s + w.w, 0) + sp * (ws.length - 1) + GAP;
+    const maxW = W * .8;
+    if (total() > maxW) { size = Math.max(22 * scale(), size * maxW / total()); sp = measure(); GAP = size * 1.7; }
+    // still too long: two rows
+    let rows = [ws];
+    if (total() > maxW && ws.length > 1) {
+      const half = (total() - GAP) / 2; let acc = 0, k = 0;
+      while (k < ws.length - 1 && acc + ws[k].w / 2 < half) { acc += ws[k].w + sp; k++; }
+      rows = [ws.slice(0, Math.max(1, k)), ws.slice(Math.max(1, k))];
+    }
+    rows.forEach((r, ri) => {
+      const tot = r.reduce((s, w) => s + w.w, 0) + sp * (r.length - 1);
+      let x0 = -tot / 2;
+      r.forEach(w => { w.bx = x0; w.row = ri; w.ry = (ri - (rows.length - 1) / 2) * size * 1.9; x0 += w.w + sp; });
     });
-    return { ws, size };
+    return { ws, size, gap: GAP, rows: rows.length };
   }
-  const bend = (x) => -Math.pow(x / 700, 2) * 160; // the line curves gently towards you at its ends
-  function cometWhip(n, big) {
-    // a 3D curve from the star out into the scene: far to the side, above or below, and deep in or towards you
-    const a = Math.random() * Math.PI * 2;
-    const far = [Math.cos(a) * (900 + Math.random() * 900), Math.sin(a) * (500 + Math.random() * 500), (Math.random() < .5 ? -1 : 1) * (300 + Math.random() * 1600)];
-    const mid = [far[0] * .5 + (Math.random() - .5) * 700, far[1] * .5 + (Math.random() - .5) * 500, far[2] * .5 + (Math.random() - .5) * 900];
-    const strands = []; for (let k = 0; k < n; k++) strands.push((k - (n - 1) / 2) * (10 + Math.random() * 14));
-    cm.whips.push({ far, mid, strands, t: 0, life: big ? 1.8 : 1.3 });
-    if (cm.whips.length > 6) cm.whips.shift();
-  }
-  function cometNewLine(line, W, now) {
-    if (cm.words.length) cm.old = { words: cm.words, size: cm.size, at: now };
-    if (line && !line.gap && line.words.length) { const L = cometLay(line, W); cm.words = L.ws; cm.size = L.size; }
-    else { cm.words = []; cm.msg = line && line.gap ? '♪' : emptyText(); }
+  function cometNewLine(line, W, Hh, now) {
+    // the old line drifts away the other way and fades
+    for (const w of cm.words) cm.old.push({ ...w, t0: now, vx: (w.x - W / 2) * .25, vy: -cm.dir * (70 + Math.random() * 40) });
+    cm.dir = -cm.dir;
+    if (line && !line.gap && line.words.length) {
+      const L = cometLay(line, W, Hh); cm.size = L.size; cm.gapW = L.gap; cm.rows = L.rows;
+      cm.words = L.ws.map((w, k) => ({ ...w, x: W / 2 + w.bx, y: Hh * .48 + w.ry + cm.dir * 70, vx: 0, vy: 0, born: now + k * 45 }));
+      cm.msg = '';
+    } else { cm.words = []; cm.msg = line && line.gap ? '' : emptyText(); }
     cm.born = now;
-    // the camera swings across to the other side for the new line
-    cm.side = -cm.side;
-    cm.tYaw = cm.side * (.45 + Math.random() * .25);
-    cm.tPitch = (Math.random() < .5 ? -1 : 1) * (.12 + Math.random() * .14);
+    // the star swoops out towards an edge of the screen and back in to the new line
+    if (cm.sx !== null && cm.words.length) {
+      const side = Math.floor(Math.random() * 4);
+      const ex = [Math.random() * W, W * 1.15, Math.random() * W, -W * .15][side], ey = [-Hh * .2, Math.random() * Hh, Hh * 1.2, Math.random() * Hh][side];
+      cm.flight = { x0: cm.sx, y0: cm.sy, cx: ex, cy: ey, t0: now, dur: 850 };
+    }
   }
   function cometDraw(p, idx, line, changed, now, dt) {
     const [x, W, Hh] = fitCanvas(q('#cm-fx'));
     dt = Math.min(dt, .1);
-    if (changed || cm.li !== idx || cm.layW !== W) {
-      const fresh = cm.li !== idx || changed;
-      cm.li = idx; cm.wi = -9; cm.layW = W;
-      if (fresh) { cometNewLine(line, W, now); if (line && !line.gap && cm.sx !== null) cometWhip(2 + (Math.random() < .5), true); }
-      else if (line && !line.gap) { const L = cometLay(line, W); cm.words = L.ws; cm.size = L.size; }
-    }
+    if (changed || cm.li !== idx) { cm.li = idx; cm.wi = -9; cometNewLine(line, W, Hh, now); }
+    if (cm.layW !== W) { cm.layW = W; if (line && !line.gap && cm.words.length) { const L = cometLay(line, W, Hh); cm.size = L.size; cm.gapW = L.gap; L.ws.forEach((w, k) => Object.assign(cm.words[k], { bx: w.bx, ry: w.ry, w: w.w, row: w.row })); } }
     const ws = line && !line.gap ? line.words : [], Wd = cm.words;
     let wi = -1; for (let i = 0; i < ws.length; i++) if (p >= ws[i].t) wi = i;
-    if (wi !== cm.wi) {
-      if (wi >= 0 && now - cm.lastWhip > 420 && Math.random() < .55) { cm.lastWhip = now; cometWhip(1 + (Math.random() < .4), false); }
-      cm.wi = wi;
+    cm.wi = wi;
+    // how far through the line we are, smoothly (for the slide)
+    let prog = 0;
+    if (Wd.length && wi >= 0) {
+      const w = ws[wi], tEnd = ws[wi + 1] ? ws[wi + 1].t : Math.max(w.end, w.t + 1);
+      prog = (wi + clamp((p - w.t) / Math.max(1, tEnd - w.t), 0, 1)) / Wd.length;
     }
-    // the camera: swings to this line's angle, and keeps drifting slowly across it while the line is sung
-    const lt = line && !line.gap && ws.length ? clamp((p - ws[0].t) / Math.max(1, (ws[ws.length - 1].end || ws[ws.length - 1].t + 1) - ws[0].t), 0, 1) : .5;
-    const drift = -cm.side * .28 * lt;
-    const k = 1 - Math.exp(-dt * 2.6);
-    cm.yaw += (cm.tYaw + drift - cm.yaw) * k; cm.pitch += (cm.tPitch - cm.pitch) * k;
-    // where the star is in the scene: gliding along the words in time
-    let tw;
-    if (!Wd.length) tw = [Math.sin(now / 900) * 40, 0, 0];
-    else if (wi < 0) tw = [Wd[0].x0 - 24, Wd[0].y, bend(Wd[0].x0 - 24)];
-    else {
-      const a = Wd[wi], b = Wd[wi + 1], w = ws[wi];
-      const tEnd = b ? ws[wi + 1].t : Math.max(w.end, w.t + 1), f = clamp((p - w.t) / Math.max(1, tEnd - w.t), 0, 1);
-      const xx = b && b.row === a.row ? a.x0 + (b.x0 - a.x0) * f : a.x0 + (a.x1 + 10 - a.x0) * f;
-      tw = [xx, a.y, bend(xx)];
+    // the line slides gently to the left as it's sung, so it's always moving
+    const offT = (.5 - prog) * Math.min(W * .14, 200);
+    follow(cm, 'off', offT, 0, dt, 18);
+    const gapRow = Wd.length ? Wd[Math.max(0, wi)].row : 0, G = cm.gapW || 50;
+    // each word springs to its place: before the star or after it, with the gap where the star sits
+    for (const w of Wd) {
+      const before = w.i <= wi && w.row === gapRow, after = w.i > wi && w.row === gapRow;
+      const tx = W / 2 + w.bx + cm.offx + (before ? -G / 2 : after ? G / 2 : 0), ty = Hh * .48 + w.ry;
+      if (now < w.born) continue;
+      follow(w, '', tx, ty, dt, 140);
     }
-    if (cm.sx === null || !isFinite(cm.sx)) { cm.sx = tw[0]; cm.sy = tw[1]; cm.sz = tw[2]; }
-    follow(cm, 's', tw[0], tw[1], dt, 240);
-    cm.sz += (tw[2] - cm.sz) * (1 - Math.exp(-dt * 14));
-    const star = [cm.sx, cm.sy, cm.sz], [px, py, ps] = cmProject(star, W, Hh);
+    // where the star belongs: in the gap after the word being sung
+    let tx = W / 2, ty = Hh * .48;
+    if (Wd.length) {
+      const row = Wd.filter(w => w.row === gapRow), cur = Wd[wi], nxt = Wd[wi + 1];
+      if (wi < 0) { tx = row[0].x - G / 2; ty = row[0].y; }
+      else if (nxt && nxt.row === cur.row) { tx = (cur.x + cur.w + nxt.x) / 2; ty = cur.y; }
+      else { tx = cur.x + cur.w + G / 2; ty = cur.y; }
+    } else { tx = W / 2 + Math.sin(now / 1100) * 30; ty = Hh * .48 + Math.cos(now / 1300) * 12; }
+    if (cm.sx === null || !isFinite(cm.sx)) { cm.sx = tx; cm.sy = ty; }
+    if (cm.flight) { // the swoop: a curve out towards the edge and back in, quick at the start, settling at the end
+      const f = cm.flight, t = clamp((now - f.t0) / f.dur, 0, 1), e = 1 - Math.pow(1 - t, 3), u = 1 - e;
+      cm.sx = u * u * f.x0 + 2 * u * e * f.cx + e * e * tx; cm.sy = u * u * f.y0 + 2 * u * e * f.cy + e * e * ty;
+      cm.svx = cm.svy = 0;
+      if (t >= 1) cm.flight = null;
+    } else follow(cm, 's', tx, ty, dt, 170);
 
     x.clearRect(0, 0, W, Hh);
     const beat = H.s.playing && H.s.settings.beat !== false ? H.beat || 0 : 0;
-    // dust at many depths, drifting towards you, so the scene has depth as the camera swings
-    while (cm.dust.length < 140) cm.dust.push({ p: [(Math.random() - .5) * 3600, (Math.random() - .5) * 2200, -700 + Math.random() * 3600], a: .2 + Math.random() * .6 });
+    // dust
+    if (cm.dust.length < 46) cm.dust.push({ x: Math.random() * W, y: Math.random() * Hh, a: Math.random() * .5, s: .2 + Math.random() * .6 });
     x.fillStyle = '#fff';
-    for (const d of cm.dust) {
-      d.p[2] -= dt * 60; if (d.p[2] < -760) { d.p[2] = 2900; d.p[0] = (Math.random() - .5) * 3600; }
-      const [dx, dy, ds] = cmProject(d.p, W, Hh); if (ds <= 0 || dx < -5 || dx > W + 5) continue;
-      x.globalAlpha = d.a * Math.min(1, ds) * .7; const r = Math.max(.6, 1.6 * ds); x.fillRect(dx, dy, r, r);
-    }
-    // the words: each one drawn flat on the scene's plane, so it leans and shrinks with the perspective
-    const drawWords = (list, size, fade, push, cur) => {
-      for (const w of list) {
-        const z = bend((w.x0 + w.x1) / 2) + push;
-        const A = cmProject([w.x0, w.y, bend(w.x0) + push], W, Hh), B = cmProject([w.x1, w.y, bend(w.x1) + push], W, Hh), C = cmProject([(w.x0 + w.x1) / 2, w.y, z], W, Hh);
-        if (C[2] <= 0) continue;
-        const on = cur && w.i === cm.wi, sung = cur && w.i < cm.wi;
-        x.font = CF(size, on);
-        const fit = on ? w.w / Math.max(1, x.measureText(w.text).width) : 1; // the bold word is squeezed to its normal width
-        const sx = (B[0] - A[0]) / w.w * fit, sk = (B[1] - A[1]) / w.w * fit;
-        x.setTransform(fitDpr * sx, fitDpr * sk, 0, fitDpr * C[2], fitDpr * A[0], fitDpr * A[1]);
-        x.textBaseline = 'middle';
-        x.globalAlpha = fade * (on ? 1 : sung ? .92 : .4);
-        if (on) { x.fillStyle = 'rgba(255,236,200,.35)'; x.fillText(w.text, 0, 1.5); }
-        x.fillStyle = '#fff'; x.fillText(w.text, 0, 0);
-      }
-      x.setTransform(fitDpr, 0, 0, fitDpr, 0, 0);
-    };
-    if (cm.old) { const t = (now - cm.old.at) / 600; if (t >= 1) cm.old = null; else drawWords(cm.old.words, cm.old.size, 1 - t, t * 900, false); }
-    const tin = clamp((now - cm.born) / 450, 0, 1);
-    if (Wd.length) drawWords(Wd, cm.size, tin, (1 - tin) * -260, true);
-    else { x.globalAlpha = .6; x.fillStyle = '#fff'; x.font = CF(30 * scale(), false); x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(cm.msg || '', W / 2, Hh * .47 + 70); x.textAlign = 'start'; }
-    // whips: strands of light from the star out into the scene, drawn out fast, then fading
-    x.lineCap = 'round'; x.lineJoin = 'round';
-    for (const wp of cm.whips) {
-      wp.t += dt;
-      const grow = Math.min(1, wp.t / .32), fade = clamp(1 - (wp.t - .35) / (wp.life - .35), 0, 1);
-      if (fade <= 0) continue;
-      const N = 18;
-      for (const off of wp.strands) {
-        const pts = [];
-        for (let j = 0; j <= N; j++) {
-          const u = j / N * grow, v = 1 - u, o = off * u;
-          const P = [v * v * star[0] + 2 * v * u * wp.mid[0] + u * u * wp.far[0] + o, v * v * star[1] + 2 * v * u * wp.mid[1] + u * u * wp.far[1] + o * .6, v * v * star[2] + 2 * v * u * wp.mid[2] + u * u * wp.far[2]];
-          const q2 = cmProject(P, W, Hh); if (q2[2] <= 0) break; pts.push(q2);
-        }
-        for (let j = 1; j < pts.length; j++) {
-          const f = 1 - j / N, a = pts[j - 1], b = pts[j];
-          x.strokeStyle = '#fff8ea';
-          x.globalAlpha = fade * f * .2; x.lineWidth = (3 + 5 * f) * Math.min(1.6, b[2]); x.beginPath(); x.moveTo(a[0], a[1]); x.lineTo(b[0], b[1]); x.stroke();
-          x.globalAlpha = fade * (.25 + f * .75); x.lineWidth = Math.max(.5, 1.5 * Math.min(1.6, b[2])); x.stroke();
+    for (const d of cm.dust) { d.y -= d.s * dt * 9; if (d.y < 0) { d.y = Hh; d.x = Math.random() * W; } x.globalAlpha = d.a * .35; x.fillRect(d.x, d.y, 1.3, 1.3); }
+    // the tail: three strands of light streaming behind the star, fanning out towards their ends
+    cm.trail.push({ x: cm.sx, y: cm.sy, t: now });
+    const keep = cm.flight ? 900 : 700;
+    while (cm.trail.length > 2 && now - cm.trail[0].t > keep) cm.trail.shift();
+    const T = cm.trail, n = T.length;
+    if (n > 2) {
+      x.lineCap = 'round'; x.strokeStyle = '#fff8ea';
+      for (const k of [-1, 0, 1]) {
+        let px = null, py = null;
+        for (let i = n - 1; i >= 1; i--) {
+          const a = T[i], b = T[i - 1], f = i / n, age = 1 - f;
+          const dx = a.x - b.x, dy = a.y - b.y, l = Math.hypot(dx, dy) || 1, nx = -dy / l, ny = dx / l;
+          const spread = k * age * 16, bx = b.x + nx * spread, by = b.y + ny * spread;
+          const ax = px === null ? a.x : px, ay = py === null ? a.y : py;
+          x.globalAlpha = f * .14; x.lineWidth = 5 * f + 1; x.beginPath(); x.moveTo(ax, ay); x.lineTo(bx, by); x.stroke();
+          x.globalAlpha = f * (k ? .55 : .9); x.lineWidth = .6 + f * 1.3; x.stroke();
+          px = bx; py = by;
         }
       }
     }
-    cm.whips = cm.whips.filter(w => w.t < w.life);
-    // the star's own tail
-    cm.trail.push({ x: px, y: py, t: now });
-    while (cm.trail.length && now - cm.trail[0].t > 380) cm.trail.shift();
-    for (let i = 1; i < cm.trail.length; i++) {
-      const f = i / cm.trail.length, a = cm.trail[i - 1], b = cm.trail[i];
-      x.strokeStyle = '#fff8ea'; x.globalAlpha = f * .16; x.lineWidth = 2 + f * 6;
-      x.beginPath(); x.moveTo(a.x, a.y); x.lineTo(b.x, b.y); x.stroke();
-      x.globalAlpha = f * .85; x.lineWidth = .6 + f * 1.6; x.stroke();
+    // the words
+    x.textBaseline = 'middle'; x.textAlign = 'start';
+    cm.old = cm.old.filter(o => now - o.t0 < 650);
+    for (const o of cm.old) {
+      const t = (now - o.t0) / 650;
+      x.font = CF(cm.size, false); x.globalAlpha = (1 - t) * .7; x.fillStyle = '#fff';
+      x.fillText(o.text, o.x + o.vx * t, o.y + o.vy * t);
     }
-    // the star: a soft glow, a bright core and a four-point flare, sized by its depth
-    const R = 58 * (1 + beat * .3) * ps;
+    for (const w of Wd) {
+      if (now < w.born) continue;
+      const on = w.i === wi, sung = w.i < wi, fin = clamp((now - w.born) / 380, 0, 1);
+      x.font = CF(cm.size, on);
+      if (on) { // the sung word is bold and slanted; squeezed to its normal width so nothing shifts
+        const bw = x.measureText(w.text).width;
+        x.save(); x.translate(w.x, w.y); x.scale(w.w / bw, 1);
+        x.globalAlpha = fin * .5; x.fillStyle = 'rgba(255,236,200,1)'; x.fillText(w.text, 0, 1);
+        x.globalAlpha = fin; x.fillStyle = '#fff'; x.fillText(w.text, 0, 0); x.restore();
+      } else { x.globalAlpha = fin * (sung ? .95 : .5); x.fillStyle = '#fff'; x.fillText(w.text, w.x, w.y); }
+    }
+    if (cm.msg) { x.globalAlpha = .6; x.fillStyle = '#fff'; x.font = CF(28 * scale(), false); x.textAlign = 'center'; x.fillText(cm.msg, W / 2, Hh * .48 + 60); x.textAlign = 'start'; }
+    // the star: a soft glow, a bright core and a four-point flare
+    const px = cm.sx, py = cm.sy, R = 56 * (1 + beat * .3);
     x.globalAlpha = .95; x.drawImage(STAR, px - R, py - R, R * 2, R * 2);
-    x.globalAlpha = 1; x.drawImage(WHITE, px - 9 * ps, py - 9 * ps, 18 * ps, 18 * ps);
-    const fl = (30 + beat * 22) * ps;
-    for (const [dx, dy, l] of [[1, 0, fl * 1.25], [0, 1, fl * 1.1]]) {
+    x.globalAlpha = 1; x.drawImage(WHITE, px - 9, py - 9, 18, 18);
+    const fl = 26 + beat * 20;
+    for (const [dx, dy, l] of [[1, 0, fl], [0, 1, fl * 1.05]]) {
       const lg = x.createLinearGradient(px - dx * l, py - dy * l, px + dx * l, py + dy * l);
       lg.addColorStop(0, 'rgba(255,255,255,0)'); lg.addColorStop(.5, 'rgba(255,255,255,.95)'); lg.addColorStop(1, 'rgba(255,255,255,0)');
       x.strokeStyle = lg; x.lineWidth = 1.3; x.beginPath(); x.moveTo(px - dx * l, py - dy * l); x.lineTo(px + dx * l, py + dy * l); x.stroke();
@@ -628,7 +611,7 @@ const HV = (() => {
   };
   // Forget what was drawn, so the next frame draws the view fresh (new song, new lyrics, view switched).
   function reset() {
-    cm.words = []; cm.old = null; cm.li = po.li = vy.li = fd.li = -9; sk.i = cl.i = -9; mt.sig = ''; mt.cx = null; cm.sx = null; cm.whips = []; cm.trail = [];
+    cm.words = []; cm.old = []; cm.flight = null; cm.li = po.li = vy.li = fd.li = -9; sk.i = cl.i = -9; mt.sig = ''; mt.cx = null; cm.sx = null; cm.whips = []; cm.trail = [];
     for (const el of cl.els) el.remove(); cl.els = [];
   }
   return { views, reset, attachScrub, scrub };

@@ -1202,7 +1202,7 @@ H.on((s) => {
 // ---------- edge light (Settings → Beat Glow) ----------
 const edgeDraw = HaloEdge(document.getElementById('edgefx'), () => {
   const st = H.s.settings || {};
-  return { mode: st.edgeLight || 'beat', color: st.edgeColor === 'white' ? '#ffffff' : H.accent(), playing: !!H.s.playing,
+  return { mode: st.edgeLight || 'beat', color: (c => c === 'white' ? '#ffffff' : c && c.startsWith('#') ? c : H.accent())(st.edgeColor), playing: !!H.s.playing, line: renderedIdx,
     beatOn: st.beat !== false && !!H._beatOn, beat: H.beat, level: H.level, radius: window.halo.platform === 'darwin' ? 10 : 0 };
 });
 

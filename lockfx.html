@@ -135,7 +135,7 @@ function bigSize(word, k = 1) {
 let shown = -9, style = '';
 const edgeDraw = part === 'edge' ? HaloEdge($('edgefx'), () => {
   const st = H.s.settings || {};
-  return { mode: st.edgeLight === 'beat' ? 'pulse' : st.edgeLight, color: st.edgeColor === 'white' ? '#ffffff' : H.accent(), playing: !!H.s.playing, radius: 10 };
+  return { mode: st.edgeLight === 'beat' ? 'pulse' : st.edgeLight, color: (c => c === 'white' ? '#ffffff' : c && c.startsWith('#') ? c : H.accent())(st.edgeColor), playing: !!H.s.playing, radius: 10 };
 }) : null;
 function frame() {
   if (part === 'edge') { edgeDraw(); requestAnimationFrame(frame); return; }
