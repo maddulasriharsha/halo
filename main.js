@@ -19,7 +19,7 @@ const defaults = { island: true, idleLock: true, idleSeconds: 120, color: 'album
   lensStyle: 'focus', glassPanels: true, blobs: true, beat: true, textScale: 1, offsets: {},
   islandDisplay: null, stageDisplay: null, autoStart: false, realGlass: true, globalOffset: 0, flowCard: true, glassSize: 1, lockWallpaper: false, wordBg: 'cover', wordBgFile: null, wordBgVer: 0,
   islandOpen: 'pause', islandShow: 'loaded', islandHover: 'peek', islandFavs: ['karaoke', 'word'], songPeek: false,
-  lyricUnsung: 'dim', lyricGlow: false, panelDesk: false, panelViews: false, panelItems: ['shuffle', 'timer', 'output', 'share'], edgeLight: 'off', edgeColor: 'lyric', tourSeen: false, tips: true, tipNext: 0, tipAt: 0, glassHover: false, escAction: 'twice',
+  lyricUnsung: 'dim', lyricGlow: false, panelDesk: false, panelViews: false, panelItems: ['shuffle', 'timer', 'output', 'share'], edgeLight: 'off', edgeColor: 'lyric', lineAnim: 'bounce', tourSeen: false, tips: true, tipNext: 0, tipAt: 0, glassHover: false, escAction: 'twice',
   controlBar: 'hover', lyricsExtra: 'off', translateTo: 'en', shareFormat: 'story', shareCopy: true,
   widget: false, widgetTop: false, widgetPos: null, volumeHud: true, batteryAlert: true, islandTimer: true,
   sleepFade: true, sleepMinutes: 30, autoUpdate: IS_MAC ? 'notify' : 'auto' };
@@ -725,7 +725,8 @@ function openStage(mode) {
   stage.loadFile('stage.html');
   watchAffinity(stage);
   stage.once('ready-to-show', () => { if (IS_MAC) { stage.setSimpleFullScreen(true); applyAffinity(stage); } stage.show(); stage.focus(); syncDeskPanel(); });
-  stage.on('closed', () => { stage = null; syncDeskPanel(); });
+  stage.on('closed', () => { stage = null; syncDeskPanel(); syncMenuBar(); });
+  stage.on('show', () => setTimeout(syncMenuBar, 300)); stage.on('hide', syncMenuBar);
 }
 // F key / Esc setting: switch the full-screen views between full screen and a normal window.
 function toggleStageWindow() {
@@ -740,6 +741,7 @@ function toggleStageWindow() {
   } else if (IS_MAC) stage.setSimpleFullScreen(true);
   else { stage.setBounds(displayById(settings.stageDisplay).bounds); stage.setFullScreen(true); }
   stage.webContents.send('stage-windowed', full);
+  setTimeout(syncMenuBar, 300);
 }
 ipcMain.on('stage-window', toggleStageWindow);
 // Share: save the lyric picture to Pictures/Halo and (Settings) copy it, ready to paste into a story or chat.
@@ -755,6 +757,33 @@ ipcMain.handle('share-image', (_, data, name) => {
   } catch (e) { return { ok: false, error: e.message }; }
 });
 function closeStage() { if (stage && !stage.isDestroyed()) stage.close(); }
+// Mac: while a full-screen view is open, the menu bar takes the view's colours: a thin strip with the same blurred cover
+// sits over it, and steps aside whenever the mouse goes up to use the menu (Settings → Full Screen → Colour the menu bar).
+let barWin = null, barPoll = null;
+function syncMenuBar() {
+  const fake = !!process.env.HALO_FAKE_MENUBAR;
+  const d = displayById(settings.stageDisplay), h = fake ? 30 : d.workArea.y - d.bounds.y;
+  const want = (IS_MAC || fake) && settings.menuBarColor !== false && stage && !stage.isDestroyed() && stage.isVisible() && h > 0
+    && (IS_MAC ? stage.isSimpleFullScreen() : true);
+  if (!want) { clearInterval(barPoll); barPoll = null; if (barWin && !barWin.isDestroyed()) barWin.hide(); return; }
+  const b = { x: d.bounds.x, y: d.bounds.y, width: d.bounds.width, height: h };
+  if (!barWin || barWin.isDestroyed()) {
+    barWin = new BrowserWindow({ ...b, frame: false, resizable: false, movable: false, focusable: false, skipTaskbar: true, hasShadow: false, show: false,
+      enableLargerThanScreen: true, backgroundColor: '#000000', webPreferences: { preload: path.join(__dirname, 'preload.js') } });
+    barWin.setIgnoreMouseEvents(true);
+    barWin.setAlwaysOnTop(true, 'pop-up-menu');
+    if (IS_MAC) barWin.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
+    barWin.loadFile('lockfx.html', { query: { part: 'bar', sh: String(d.bounds.height) } });
+    barWin.on('closed', () => { barWin = null; });
+  }
+  barWin.setBounds(b);
+  if (!barPoll) barPoll = setInterval(() => { // step aside while the mouse is up at the menu bar
+    if (!barWin || barWin.isDestroyed()) return;
+    const c = screen.getCursorScreenPoint(), near = c.y < b.y + b.height + 6 && c.x >= b.x && c.x < b.x + b.width;
+    if (near && barWin.isVisible()) barWin.hide(); else if (!near && !barWin.isVisible()) barWin.showInactive();
+  }, 150);
+  barWin.showInactive();
+}
 
 // ---------- tray ----------
 function trayIcon() {
@@ -792,10 +821,17 @@ function buildMenu() {
       stageItem('Lens — Liquid Glass', 'lens-liquid'),
       stageItem('Terminal — typed like code', 'terminal'),
       stageItem('Spotlight — one word at a time', 'word'),
+      stageItem('Comet — a star on the sung word', 'comet'),
+      stageItem('Poster — big stacked words', 'poster'),
+      stageItem('Metro — words as stations', 'metro'),
+      stageItem('Stack — one huge word', 'stack'),
+      stageItem('Cloud — words drift away', 'cloud'),
     ] },
     { label: 'Desktop', submenu: [
       stageItem('Turntable', 'turntable'),
       stageItem('Sleeve', 'sleeve'),
+      stageItem('Vinyl — drag the record', 'vinyl'),
+      stageItem('Fade — cover fading into colour', 'fade'),
     ] },
     ...(IS_MAC ? [] : [stageItem('Lock view   (Ctrl+Alt+L)', 'lock')]),
     { label: IS_MAC ? 'Album cover on lock screen and desktop' : 'Album cover on Windows lock screen', type: 'checkbox', checked: settings.lockCover, click: (m) => {
@@ -870,6 +906,7 @@ function applySetting(k, v) {
   if (k === 'autoStart') setAutoStart(v);
   if (k === 'lyricsExtra' || k === 'translateTo') setTimeout(pushAll, 0);
   if (k === 'widget') showWidget(v);
+  if (k === 'menuBarColor') syncMenuBar();
   if (k === 'widgetTop' && widget && !widget.isDestroyed()) widget.setAlwaysOnTop(!!v);
   if (k === 'autoUpdate' && v !== 'off') setTimeout(() => checkUpdates(false), 500);
   if (k === 'lockWidget' && !v) hideLockCard();
@@ -955,7 +992,7 @@ app.whenReady().then(() => {
   // Dev only: HALO_SHOTS=<folder> saves a screenshot of the island and every view, then quits.
   if (process.env.HALO_SHOTS) setTimeout(async () => {
     const dir = process.env.HALO_SHOTS, wait = (ms) => new Promise(r => setTimeout(r, ms));
-    if (process.env.HALO_TEST_LRC && track && lyrics.status !== 'ok') { // test lyrics so the word-by-word views have something to show
+    if (process.env.HALO_TEST_LRC && track && (lyrics.status !== 'ok' || process.env.HALO_TEST_LRC_FORCE)) { // test lyrics so the word-by-word views have something to show
       lyrics = { status: 'ok', lines: parseLrc(fs.readFileSync(process.env.HALO_TEST_LRC, 'utf8'), track.dur) };
       lyricCache.set(track.key, lyrics); pushAll();
     }
@@ -1122,6 +1159,31 @@ app.whenReady().then(() => {
       log('lock strip', lockWins.strip && lockWins.strip.getBounds()); hideLockCard();
       openSettings(); await wait(2500); settingsWin.show(); settingsWin.focus(); settingsWin.moveTop();
       await settingsWin.webContents.executeJavaScript(`document.querySelectorAll('.macOnly').forEach(r => r.style.display = ''); go('panel')`); await wait(800); await shot(settingsWin, 'p-settings');
+    }
+    if (process.env.HALO_SHOT_VIEWS2) { // the newer views, fed fixed test lyrics and their own clock so the song playing doesn't matter
+      const shot = async (w, name) => { if (!w || w.isDestroyed()) return; w.webContents.invalidate(); await wait(300); fs.writeFileSync(path.join(dir, name + '.png'), (await w.webContents.capturePage()).toPNG()); };
+      const L = parseLrc(fs.readFileSync(process.env.HALO_TEST_LRC, 'utf8'), 600000);
+      const at = +(process.env.HALO_SHOT_AT || 9000);
+      const inject = `(() => { const L = ${JSON.stringify(L)}; const t0 = performance.now() - ${at};
+        const u = H.update.bind(H); H.update = (s) => u({ ...s, playing: true, lyrics: { status: 'ok', lines: L } });
+        H.pos = () => performance.now() - t0; H.rawPos = H.pos; H.update(H.s); rebuild(); HV.reset(); })()`;
+      for (const m of (process.env.HALO_SHOT_V2MODES || 'comet,poster,metro,stack,cloud,vinyl,fade').split(',')) {
+        closeStage(); await wait(700); openStage(m); await wait(2200);
+        await stage.webContents.executeJavaScript(inject); await wait(1600); await shot(stage, 'v2-' + m);
+        await wait(900); await shot(stage, 'v2-' + m + '-b');
+        if (m === 'karaoke' || m === 'lens') { // catch the new-line animation part-way
+          await stage.webContents.executeJavaScript(m === 'karaoke' ? "lineAnim(document.querySelector('#k-lines .kl.on'))" : "lineAnim(document.querySelector('#lens-line'), 'span')");
+          await wait(90); await shot(stage, 'v2-' + m + '-anim');
+        }
+      }
+      if (process.env.HALO_FAKE_MENUBAR) {
+        await wait(800); const src = await desktopCapturer.getSources({ types: ['screen'], thumbnailSize: screen.getPrimaryDisplay().size });
+        if (src[0]) fs.writeFileSync(path.join(dir, 'v2-menubar.png'), src[0].thumbnail.crop({ x: 0, y: 0, width: 1920, height: 120 }).toPNG());
+      }
+      closeStage(); openSettings('lyrics'); await wait(2500); settingsWin.show(); settingsWin.focus();
+      await settingsWin.webContents.executeJavaScript("document.querySelector('#lineAnim [data-v=jelly]').click()"); await wait(140); await shot(settingsWin, 'v2-settings-anim');
+      await wait(1500); await shot(settingsWin, 'v2-settings');
+      await settingsWin.webContents.executeJavaScript("document.querySelector('#lineAnim [data-v=bounce]').click()");
     }
     if (process.env.HALO_SHOT_WELCOME) { // the welcome tour, a tip in a view, and Settings → System
       const shot = async (w, name) => { if (!w || w.isDestroyed()) return; w.webContents.invalidate(); await wait(300); fs.writeFileSync(path.join(dir, name + '.png'), (await w.webContents.capturePage()).toPNG()); };

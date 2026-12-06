@@ -94,7 +94,8 @@
   .chip.on { background: var(--accent); color: #000; }
 
   /* Views: a grid of every full-screen view, with little previews; ★ pins one to the player */
-  .views { position: absolute; inset: 0; padding: 14px 20px; box-sizing: border-box; opacity: 0; pointer-events: none; transition: opacity .2s; }
+  .views { position: absolute; inset: 0; padding: 14px 20px; box-sizing: border-box; opacity: 0; pointer-events: none; transition: opacity .2s; overflow-y: auto; scrollbar-width: none; }
+  .views::-webkit-scrollbar { display: none; }
   #pill.full.viewing .views { opacity: 1; pointer-events: auto; transition-delay: .05s; }
   #pill.full.viewing .fullv { opacity: 0; pointer-events: none; transition-delay: 0s; }
   body.notch .views { padding-top: calc(10px + var(--nh)); }
@@ -103,17 +104,17 @@
   .vhead small { font-size: 10.5px; opacity: .5; flex: 1; }
   .vclose { width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; background: rgba(255,255,255,.12); cursor: pointer; font-size: 12px; }
   .vclose:hover { background: rgba(255,255,255,.24); }
-  .vgroup { font-size: 9.5px; letter-spacing: .08em; text-transform: uppercase; opacity: .5; margin: 8px 0 4px; }
+  .vgroup { font-size: 9.5px; letter-spacing: .08em; text-transform: uppercase; opacity: .5; margin: 6px 0 3px; }
   .vrow { display: flex; gap: 6px; }
-  .vgrid { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; }
-  .tile { position: relative; height: 62px; border-radius: 11px; overflow: hidden; cursor: pointer; background: #1a1a1e; box-shadow: inset 0 0 0 1px rgba(255,255,255,.1);
+  .vgrid { display: grid; grid-template-columns: repeat(8, 1fr); gap: 6px; }
+  .tile { position: relative; height: 46px; border-radius: 11px; overflow: hidden; cursor: pointer; background: #1a1a1e; box-shadow: inset 0 0 0 1px rgba(255,255,255,.1);
     transition: transform .15s, box-shadow .15s; }
   .vrow .tile { width: 68px; }
   .tile:hover { transform: translateY(-2px); box-shadow: inset 0 0 0 1px rgba(255,255,255,.3); }
   .tile.on { box-shadow: inset 0 0 0 2px var(--accent); }
   .tile .bgc { position: absolute; inset: -6px; background: var(--cv) center/cover; filter: blur(6px) brightness(.45) saturate(1.4); }
-  .tile svg.g { position: absolute; left: 50%; top: 6px; transform: translateX(-50%); width: 44px; height: 32px; }
-  .tile .nm { position: absolute; left: 0; right: 0; bottom: 4px; text-align: center; font-size: 10px; font-weight: 600; }
+  .tile svg.g { position: absolute; left: 50%; top: 3px; transform: translateX(-50%); width: 36px; height: 26px; }
+  .tile .nm { position: absolute; left: 0; right: 0; bottom: 3px; text-align: center; font-size: 9.5px; font-weight: 600; }
   .tile .pin { position: absolute; top: 2px; right: 4px; font-size: 11px; opacity: 0; color: #fff; transition: opacity .12s; }
   .tile:hover .pin, .tile .pin.on { opacity: 1; }
   .tile .pin.on { color: #ffd60a; }
@@ -205,11 +206,8 @@
     <div class="vhead"><b>Views</b><small>Click to open · ★ puts it in the player (up to 4)</small><div class="vclose" id="vclose" title="Back">✕</div></div>
     <div class="vgroup">Lyrics</div>
     <div class="vgrid" id="vLyrics"></div>
-    <div class="vrow" style="gap:18px">
-      <div><div class="vgroup">Desktop</div><div class="vrow" id="vDesk"></div></div>
-      <div><div class="vgroup">Lock</div><div class="vrow" id="vLock"></div></div>
-      <div><div class="vgroup">&nbsp;</div><div class="vrow"><div class="tile gear-tile" data-settings="1"><svg class="g" viewBox="0 0 24 24" style="width:22px;height:22px;top:12px"><path d="M19.4 13a7.5 7.5 0 0 0 0-2l2.1-1.6-2-3.5-2.5 1a7.4 7.4 0 0 0-1.7-1L15 3h-4l-.4 2.7a7.4 7.4 0 0 0-1.7 1l-2.5-1-2 3.5L6.6 11a7.5 7.5 0 0 0 0 2l-2.1 1.6 2 3.5 2.5-1a7.4 7.4 0 0 0 1.7 1L11 21h4l.4-2.7a7.4 7.4 0 0 0 1.7-1l2.5 1 2-3.5zM13 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7z" transform="translate(-1 0)"/></svg><div class="nm">Settings</div></div></div></div>
-    </div>
+    <div class="vgroup" id="vDeskLabel">Desktop and lock</div>
+    <div class="vgrid" id="vDesk"></div>
   </div>
 </div>
 
@@ -322,14 +320,21 @@ const G = {  // tiny pictures of each view
   terminal: '<text x="5" y="14" font-size="9" fill="#5cff8f" font-family="Consolas,monospace">&gt; la la</text><rect x="5" y="19" width="5" height="7" fill="#5cff8f"/>',
   turntable: '<circle cx="20" cy="16" r="13" fill="#111" stroke="#fff" stroke-opacity=".25"/><circle cx="20" cy="16" r="4.5" fill="var(--accent)"/><path d="M38 4v14l-9 6" stroke="#ccc" stroke-width="2" fill="none"/>',
   sleeve: '<circle cx="28" cy="16" r="11" fill="#111" stroke="#fff" stroke-opacity=".25"/><rect x="5" y="4" width="24" height="24" rx="2" fill="var(--accent)"/>',
+  comet: '<path d="M4 26 Q16 20 22 15" stroke="#fff" stroke-width="1.2" fill="none" opacity=".7"/><circle cx="22" cy="15" r="5" fill="#fff" opacity=".35"/><circle cx="22" cy="15" r="2" fill="#fff"/><path d="M14 15h16M22 9v12" stroke="#fff" stroke-width=".8"/>',
+  poster: '<rect x="7" y="5" width="22" height="7" rx="1" fill="#fff"/><rect x="7" y="14" width="30" height="7" rx="1" fill="var(--accent)"/><rect x="7" y="23" width="16" height="5" rx="1" fill="#fff"/>',
+  metro: '<path d="M2 22h10l6-8h12l4 6h8" stroke="var(--accent)" stroke-width="2.5" fill="none"/><circle cx="8" cy="22" r="2.2" fill="#111" stroke="#fff"/><circle cx="22" cy="14" r="3" fill="#fff"/><circle cx="34" cy="20" r="2.2" fill="#111" stroke="#fff"/>',
+  stack: '<rect x="13" y="4" width="18" height="4" rx="1" fill="#fff" opacity=".7"/><rect x="6" y="11" width="32" height="9" rx="1.5" fill="#fff"/><rect x="13" y="23" width="18" height="5" rx="1" fill="var(--accent)"/>',
+  cloud: '<text x="22" y="22" text-anchor="middle" font-size="12" font-weight="900" fill="#fff" font-family="Segoe UI">la</text><text x="9" y="10" font-size="7" font-weight="900" fill="#fff" opacity=".35" font-family="Segoe UI">oh</text><text x="31" y="8" font-size="6" font-weight="900" fill="#fff" opacity=".25" font-family="Segoe UI">yeah</text>',
+  vinyl: '<circle cx="6" cy="16" r="17" fill="#111" stroke="#fff" stroke-opacity=".25"/><circle cx="6" cy="16" r="6" fill="var(--accent)"/><rect x="27" y="12" width="13" height="3" rx="1.5" fill="#fff"/><rect x="27" y="18" width="9" height="2.5" rx="1.2" fill="#fff" opacity=".5"/>',
+  fade: '<rect x="0" y="0" width="44" height="32" fill="var(--accent)" opacity=".35"/><rect x="0" y="0" width="22" height="32" fill="var(--accent)"/><rect x="27" y="13" width="12" height="3" rx="1.5" fill="#fff"/>',
   lock: '<text x="22" y="15" text-anchor="middle" font-size="11" font-weight="700" fill="#fff" font-family="Segoe UI">9:41</text><rect x="8" y="20" width="28" height="8" rx="3" fill="#fff" fill-opacity=".3"/>',
 };
-const VIEWS = { karaoke: 'Flow', lens: 'Lens', 'lens-liquid': 'Glass', stars: 'Stars', word: 'Spotlight', terminal: 'Terminal', turntable: 'Turntable', sleeve: 'Sleeve', lock: 'Lock' };
-if (window.halo.platform === 'darwin') { delete VIEWS.lock; $('vLock').parentElement.remove(); } // Mac: the real lock screen has the player
+const VIEWS = { karaoke: 'Flow', lens: 'Lens', 'lens-liquid': 'Glass', stars: 'Stars', word: 'Spotlight', terminal: 'Terminal', turntable: 'Turntable', sleeve: 'Sleeve', lock: 'Lock',
+  comet: 'Comet', poster: 'Poster', metro: 'Metro', stack: 'Stack', cloud: 'Cloud', vinyl: 'Vinyl', fade: 'Fade' };
+if (window.halo.platform === 'darwin') { delete VIEWS.lock; $('vDeskLabel').textContent = 'Desktop'; } // Mac: the real lock screen has the player
 const tile = (id) => `<div class="tile" data-stage="${id}"><div class="bgc"></div><svg class="g" viewBox="0 0 44 32">${G[id]}</svg><div class="nm">${VIEWS[id]}</div><span class="pin" data-pin="${id}" title="Pin to the player">★</span></div>`;
-$('vLyrics').innerHTML = ['karaoke', 'lens', 'lens-liquid', 'stars', 'word', 'terminal'].map(tile).join('');
-$('vDesk').innerHTML = ['turntable', 'sleeve'].map(tile).join('');
-if (VIEWS.lock) $('vLock').innerHTML = tile('lock');
+$('vLyrics').innerHTML = ['karaoke', 'lens', 'lens-liquid', 'stars', 'word', 'terminal', 'comet', 'poster', 'metro', 'stack', 'cloud'].map(tile).join('');
+$('vDesk').innerHTML = ['turntable', 'sleeve', 'vinyl', 'fade'].concat(VIEWS.lock ? ['lock'] : []).map(tile).join('') + `<div class="tile gear-tile" data-settings="1"><svg class="g" viewBox="0 0 24 24" style="width:22px;height:22px;top:12px"><path d="M19.4 13a7.5 7.5 0 0 0 0-2l2.1-1.6-2-3.5-2.5 1a7.4 7.4 0 0 0-1.7-1L15 3h-4l-.4 2.7a7.4 7.4 0 0 0-1.7 1l-2.5-1-2 3.5L6.6 11a7.5 7.5 0 0 0 0 2l-2.1 1.6 2 3.5 2.5-1a7.4 7.4 0 0 0 1.7 1L11 21h4l.4-2.7a7.4 7.4 0 0 0 1.7-1l2.5 1 2-3.5zM13 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7z" transform="translate(-1 0)"/></svg><div class="nm">Settings</div></div>`;
 const favs = () => { const f = H.s.settings && H.s.settings.islandFavs; return Array.isArray(f) ? f.filter(v => VIEWS[v]) : ['karaoke', 'lens', 'word']; };
 function togglePin(id) {
   let f = favs();

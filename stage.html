@@ -141,6 +141,8 @@
   .vinyl { position: relative; width: 62vh; height: 62vh; border-radius: 50%;
     background: repeating-radial-gradient(circle, #111 0 2px, #1b1b1b 2px 4px);
     box-shadow: 0 40px 100px rgba(0,0,0,.7), inset 0 0 0 6px #0a0a0a; }
+  #v-turntable .vinyl { cursor: grab; touch-action: none; }
+  #v-turntable .vinyl:active { cursor: grabbing; }
   .vinyl::after { content: ""; position: absolute; inset: 0; border-radius: 50%;
     background: conic-gradient(from 30deg, transparent 0 20%, rgba(255,255,255,.09) 25%, transparent 30% 70%, rgba(255,255,255,.07) 75%, transparent 80%); }
   .vinyl .label { position: absolute; inset: 32%; border-radius: 50%; background: #333 center/cover; box-shadow: 0 0 0 4px rgba(0,0,0,.6); }
@@ -253,7 +255,8 @@
 <div id="bar">
   <span data-m="karaoke">Flow</span><span data-m="stars">Stars</span><span data-m="lens">Lens</span><span data-m="terminal">Terminal</span>
 <span data-m="word">Spotlight</span>
-  <span data-m="turntable">Turntable</span><span data-m="sleeve">Sleeve</span><span data-m="lock">Lock</span>
+  <span data-m="comet">Comet</span><span data-m="poster">Poster</span><span data-m="metro">Metro</span><span data-m="stack">Stack</span><span data-m="cloud">Cloud</span>
+  <span data-m="turntable">Turntable</span><span data-m="sleeve">Sleeve</span><span data-m="vinyl">Vinyl</span><span data-m="fade">Fade</span><span data-m="lock">Lock</span>
   <span id="x">✕ Close (Esc)</span>
 </div>
 
@@ -349,13 +352,15 @@
 <script src="share.js"></script>
 <script src="panel.js"></script>
 <script src="shared.js"></script>
+<script src="lineanim.js"></script>
+<script src="views2.js"></script>
 <script>
 const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const PLAY = '<svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>';
 const PAUSE = '<svg viewBox="0 0 24 24"><path d="M6 5h4v14H6zm8 0h4v14h-4z"/></svg>';
 // width of the view: the whole window, less the side panel when it's on
 const VW = () => innerWidth - (document.body.classList.contains('sidepanel') && document.body.dataset.mode !== 'word' ? (parseFloat(getComputedStyle(document.body).getPropertyValue('--pl')) || 0) : 0);
-const MODES = ['karaoke', 'stars', 'lens', 'terminal', 'turntable', 'sleeve', 'lock', 'word'].filter(m => !(m === 'lock' && window.halo.platform === 'darwin')); // Mac: no Lock view
+const MODES = ['karaoke', 'stars', 'lens', 'terminal', 'turntable', 'sleeve', 'lock', 'word', ...Object.keys(HV.views)].filter(m => !(m === 'lock' && window.halo.platform === 'darwin')); // Mac: no Lock view
 if (window.halo.platform === 'darwin') document.querySelectorAll('#bar span[data-m="lock"]').forEach(s => s.remove());
 let mode = 'karaoke';
 const esc = (s) => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -365,6 +370,7 @@ function setMode(m, tell = true) {
   mode = m; document.body.dataset.mode = m;
   $$('#bar span[data-m]').forEach(s => s.classList.toggle('on', s.dataset.m === m));
   lockStage = 0; showLockLayer();
+  HV.reset(); if (HV.views[m] && HV.views[m].enter) HV.views[m].enter();
   if (m === 'lock') loadWallpaper();
   placeBlobs();
   rebuild();
@@ -548,13 +554,25 @@ function placeBlobs() {
 
 // A soft spring used by the glass bubble and the Flow card.
 function spring(o, target, dt, k = 170, damp = 20) {
-  for (const key of Object.keys(target)) {
+  const n = Math.max(1, Math.ceil(dt / (1 / 240))), h = dt / n; // small fixed steps: smooth at any frame rate, no jitter on a slow frame
+  for (const key of Object.keys(target)) for (let i = 0; i < n; i++) {
     const v = o.v[key] || 0, a = (target[key] - o[key]) * k - v * damp;
-    o.v[key] = v + a * dt; o[key] += o.v[key] * dt;
+    o.v[key] = v + a * h; o[key] += o.v[key] * h;
   }
 }
+// Place a Liquid Glass piece without rebuilding its refraction while it moves: the glass is drawn at the size it's heading
+// to (rebuilt once per word), and scaled to its in-between size, so the bending moves with it instead of jumping.
+function placeGlass(el, cur, target, state, opts) {
+  const bw = Math.max(24, Math.round(target.w / 4) * 4), bh = Math.max(24, Math.round(target.h / 4) * 4), key = bw + 'x' + bh;
+  if (key !== state.key) { state.key = key; el.style.width = bw + 'px'; el.style.height = bh + 'px'; H.glass(el, opts(bw, bh)); }
+  el.style.transformOrigin = '0 0';
+  el.style.transform = `translate(${cur.x}px, ${cur.y}px) scale(${(cur.w / bw).toFixed(4)}, ${(cur.h / bh).toFixed(4)})`;
+}
+const lensGlassState = {}, cardGlassState = {};
 
 // ---------- per-mode builders ----------
+// a new line arrives with the animation chosen in Settings → Lyrics → New line; false when it's off
+function lineAnim(el, sel = '.w') { const s = (H.s.settings && H.s.settings.lineAnim) || 'bounce'; if (s === 'off') return false; HaloLineAnim.play(el, s, sel); return true; }
 function wordsHtml(line) {
   if (!line) return '';
   if (line.gap) return '<span class="msg">♪</span>';
@@ -577,6 +595,7 @@ function rebuild() {
   termStartKey = null;
   // Stars
   constellation = null;
+  HV.reset();
 }
 
 let renderedIdx = -99, termStartKey = null, shownSub = null;
@@ -586,7 +605,11 @@ const cv = $('#stars'), cx = cv.getContext('2d');
 let field = [], constellation = null;
 function sizeCanvas() {
   cv.width = VW() * devicePixelRatio; cv.height = innerHeight * devicePixelRatio;
-  field = Array.from({ length: 260 }, () => ({ x: Math.random(), y: Math.random(), r: Math.random() * 1.4 + .3, ph: Math.random() * 6.28, sp: .5 + Math.random() * 2 }));
+  field = Array.from({ length: 340 }, (_, i) => {
+    const kind = i < 14 ? 2 : i < 80 ? 1 : 0; // 2 = bright with a flare, 1 = medium with a soft glow, 0 = tiny
+    return { x: Math.random(), y: Math.random(), kind, r: kind === 2 ? 1.6 + Math.random() * 1.2 : kind === 1 ? .9 + Math.random() * .8 : .3 + Math.random() * .6,
+      ph: Math.random() * 6.28, sp: .3 + Math.random() * 1.4, warm: Math.random() < .25 };
+  });
 }
 addEventListener('resize', sizeCanvas); sizeCanvas();
 function seeded(n) { let s = (n * 9301 + 49297) % 233280; return () => (s = (s * 9301 + 49297) % 233280) / 233280; }
@@ -655,50 +678,86 @@ function buildConstellation(idx) {
   for (let i = C.s.length; i < n; i++) edges.push([i - 1, i]);
   return { idx, pts, edges, name: C.name, end: line.words[n - 1].end };
 }
-let fading = null;
+let fading = null, shooting = null;
+// A star: soft halo, bright core and a four-point flare (and a faint second cross for the brightest)
+function starSprite(x, y, size, alpha, col, flare) {
+  if (alpha <= 0) return;
+  cx.globalAlpha = alpha;
+  const g = cx.createRadialGradient(x, y, 0, x, y, size * 3.2);
+  g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(.08, 'rgba(255,255,255,.9)');
+  g.addColorStop(.22, col); g.addColorStop(1, 'rgba(0,0,0,0)');
+  cx.fillStyle = g; cx.beginPath(); cx.arc(x, y, size * 3.2, 0, 6.2832); cx.fill();
+  if (flare > 0) {
+    cx.lineCap = 'round';
+    for (const [dx, dy, k, w] of [[1, 0, 1, 1.4], [0, 1, .78, 1.4], [.7071, .7071, .32, .8], [-.7071, .7071, .32, .8]]) {
+      const l = size * 7 * flare * k, lg = cx.createLinearGradient(x - dx * l, y - dy * l, x + dx * l, y + dy * l);
+      lg.addColorStop(0, 'rgba(255,255,255,0)'); lg.addColorStop(.5, 'rgba(255,255,255,.95)'); lg.addColorStop(1, 'rgba(255,255,255,0)');
+      cx.strokeStyle = lg; cx.lineWidth = w; cx.beginPath(); cx.moveTo(x - dx * l, y - dy * l); cx.lineTo(x + dx * l, y + dy * l); cx.stroke();
+    }
+  }
+}
 function drawStars(p, now) {
-  const W = VW(), Hh = innerHeight, d = devicePixelRatio;
+  const W = VW(), Hh = innerHeight, d = devicePixelRatio, T = now / 1000;
   cx.setTransform(d, 0, 0, d, 0, 0); cx.clearRect(0, 0, W, Hh);
+  const beat = H.s.playing ? H.beat || 0 : 0, accent = H.accent();
+  // the sky: drifting very slowly, twinkling
+  const drift = (T * 2.2) % W;
   for (const s of field) {
-    cx.globalAlpha = .25 + .6 * Math.abs(Math.sin(now / 1000 * s.sp + s.ph));
-    cx.fillStyle = '#fff'; cx.beginPath(); cx.arc(s.x * W, s.y * Hh, s.r, 0, 6.28); cx.fill();
+    const x = ((s.x * W + drift * (s.kind + 1) * .35) % W), y = s.y * Hh, tw = .5 + .5 * Math.sin(T * s.sp + s.ph);
+    if (s.kind === 0) { cx.globalAlpha = .2 + .55 * tw; cx.fillStyle = '#fff'; cx.beginPath(); cx.arc(x, y, s.r, 0, 6.2832); cx.fill(); }
+    else if (s.kind === 1) starSprite(x, y, s.r, .25 + .5 * tw, s.warm ? 'rgba(255,214,170,.45)' : 'rgba(180,205,255,.4)', 0);
+    else starSprite(x, y, s.r * (1 + beat * .25), .45 + .55 * tw, s.warm ? 'rgba(255,210,160,.55)' : 'rgba(190,210,255,.5)', .35 + .65 * tw);
+  }
+  // now and then a shooting star
+  if (!shooting && Math.random() < .004) { const a = .35 + Math.random() * .5; shooting = { x: Math.random() * W * .8, y: Math.random() * Hh * .4, vx: Math.cos(a) * 900, vy: Math.sin(a) * 900, t: 0 }; }
+  if (shooting) {
+    shooting.t += 1 / 60; const sh = shooting, hx = sh.x + sh.vx * sh.t, hy = sh.y + sh.vy * sh.t, f = Math.max(0, 1 - sh.t / .9);
+    const lg = cx.createLinearGradient(hx - sh.vx * .18, hy - sh.vy * .18, hx, hy);
+    lg.addColorStop(0, 'rgba(255,255,255,0)'); lg.addColorStop(1, 'rgba(255,255,255,.9)');
+    cx.globalAlpha = f; cx.strokeStyle = lg; cx.lineWidth = 1.6; cx.beginPath(); cx.moveTo(hx - sh.vx * .18, hy - sh.vy * .18); cx.lineTo(hx, hy); cx.stroke();
+    if (sh.t > .9) shooting = null;
   }
   cx.globalAlpha = 1;
   const idx = H.lineIndex(p);
-  if (!constellation || constellation.idx !== idx) { fading = constellation ? { ...constellation, died: now } : null; constellation = buildConstellation(idx); }
-  const accent = H.accent();
+  if (!constellation || constellation.idx !== idx) { fading = constellation ? { ...constellation, died: now } : null; constellation = buildConstellation(idx); if (constellation) constellation.born = now; }
+  const ts = H.s.settings.textScale || 1;
   const draw = (c, alpha) => {
     if (!c || !c.pts.length) return;
-    const done = alpha < 1;
-    // how "lit" star i is: its word's progress; stars without a word light up once the line is sung
+    const done = alpha < 1, intro = done ? 1 : Math.min(1, (now - (c.born || now)) / 700), ease = 1 - Math.pow(1 - intro, 3);
     const lit = (i) => done ? 1 : c.pts[i].w ? H.wordProgress(c.pts[i].w, p) : (p >= c.end ? Math.min(1, (p - c.end) / 600) : 0);
-    cx.lineWidth = 1.5; cx.strokeStyle = accent;
-    for (const [a, b] of c.edges) { // each line of the figure draws in as the later of its two stars is sung
+    // the figure's lines glow and draw in as their stars are sung
+    cx.save(); cx.lineCap = 'round'; cx.shadowColor = accent; cx.shadowBlur = 12; cx.strokeStyle = accent; cx.lineWidth = 1.8;
+    for (const [a, b] of c.edges) {
       const kk = Math.max(lit(a), lit(b)) > 0 && Math.min(lit(a), lit(b)) > 0 ? Math.min(1, Math.min(lit(a), lit(b)) * 1.6) : 0;
       if (kk <= 0) continue;
       const A = c.pts[a], B = c.pts[b];
-      cx.globalAlpha = .6 * alpha;
+      cx.globalAlpha = .7 * alpha;
       cx.beginPath(); cx.moveTo(A.x, A.y); cx.lineTo(A.x + (B.x - A.x) * kk, A.y + (B.y - A.y) * kk); cx.stroke();
     }
-    cx.font = `600 ${Math.round(22 * (H.s.settings.textScale || 1))}px "Segoe UI Variable Display", "Segoe UI"`; cx.textAlign = 'center';
+    cx.restore();
+    // the stars: small and dim until their word is sung, then they flare up big and settle into a bright twinkle
     c.pts.forEach((pt, i) => {
-      const l = lit(i), on = l > 0, r = on ? (pt.w ? 26 : 16) : 9;
-      cx.globalAlpha = alpha * (on ? 1 : .35);
-      const g = cx.createRadialGradient(pt.x, pt.y, 0, pt.x, pt.y, r);
-      g.addColorStop(0, '#fff'); g.addColorStop(.25, accent); g.addColorStop(1, 'transparent');
-      cx.fillStyle = g; cx.beginPath(); cx.arc(pt.x, pt.y, r, 0, 6.28); cx.fill();
+      const l = lit(i), on = l > 0, singing = on && l < 1;
+      const pop = on ? (singing ? 1 + Math.sin(Math.min(1, l * 2.2) * Math.PI) * .55 : 1) : 0;
+      const tw = .85 + .15 * Math.sin(T * 3 + i * 1.7);
+      const size = (on ? (pt.w ? 6.5 : 4.5) * pop * tw * (1 + beat * .3) : 2.4) * ease;
+      starSprite(pt.x, pt.y, size, alpha * (on ? 1 : .55), on ? accent : 'rgba(200,215,255,.5)', on ? (singing ? 1.3 : .8) * tw : .25);
       if (pt.w) {
-        cx.globalAlpha = alpha * (on ? Math.min(1, .25 + l * 2) : .18);
-        cx.fillStyle = '#fff'; cx.fillText(pt.w.w, pt.x, pt.y + 46);
+        cx.save();
+        cx.globalAlpha = alpha * (on ? Math.min(1, .3 + l * 2) : .22) * ease;
+        cx.font = `${on ? 700 : 600} ${Math.round(26 * ts)}px "Segoe UI Variable Display", "Segoe UI", system-ui`; cx.textAlign = 'center';
+        if (on) { cx.shadowColor = accent; cx.shadowBlur = singing ? 18 : 8; }
+        cx.fillStyle = '#fff'; cx.fillText(pt.w.w, pt.x, pt.y + 54 * Math.max(.8, ts) + (1 - ease) * 14);
+        cx.restore();
       }
     });
     if (c.name) { // star-chart style label
-      cx.globalAlpha = alpha * .35; cx.font = '500 15px "Segoe UI"'; cx.textAlign = 'left'; cx.fillStyle = '#fff';
+      cx.globalAlpha = alpha * .38 * ease; cx.font = '500 15px "Segoe UI"'; cx.textAlign = 'left'; cx.fillStyle = '#fff';
       const top = c.pts.reduce((m, q) => q.y < m.y ? q : m, c.pts[0]);
-      cx.fillText(c.name.toUpperCase().split('').join(' '), top.x + 30, top.y - 24);
+      cx.fillText(c.name.toUpperCase().split('').join(' '), top.x + 34, top.y - 30);
     }
   };
-  if (fading) { const a = 1 - (now - fading.died) / 600; if (a <= 0) fading = null; else draw(fading, a * .6); }
+  if (fading) { const a = 1 - (now - fading.died) / 700; if (a <= 0) fading = null; else draw(fading, a * .6); }
   draw(constellation, 1);
   if (!H.lines().length) { cx.globalAlpha = .6; cx.fillStyle = '#fff'; cx.font = '28px "Segoe UI"'; cx.textAlign = 'center'; cx.fillText(H.lyricMessage(), W / 2, Hh / 2); }
   cx.globalAlpha = 1;
@@ -738,7 +797,7 @@ function drawLens(p, idx, changed) {
     nextEl.textContent = nx && !nx.gap ? nx.text : '';
     if (lensAnimate) {
       // new line rises in from where the preview was; the new preview fades up behind it
-      el.animate([{ opacity: 0, transform: 'translateY(.7em) scale(.92)', filter: 'blur(10px)', offset: 0 }], { duration: 620, easing: 'cubic-bezier(.2,.8,.2,1)' });
+      if (!lineAnim(el, 'span')) el.animate([{ opacity: 0, transform: 'translateY(.7em) scale(.92)', filter: 'blur(10px)', offset: 0 }], { duration: 620, easing: 'cubic-bezier(.2,.8,.2,1)' });
       nextEl.animate([{ opacity: 0, transform: 'translateY(1em)', offset: 0 }], { duration: 700, delay: 120, easing: 'cubic-bezier(.2,.8,.2,1)', fill: 'backwards' });
     }
     lensAnimate = true;
@@ -788,17 +847,16 @@ function moveBubble(el, line, p) {
     const gs = H.s.settings.glassSize || 1, px = fs * (.28 + (gs - 1) * .7), py = fs * (.16 + (gs - 1) * .45);
     target = { x: r.left - o.left - px, y: r.top - o.top - py, w: r.width + px * 2, h: r.height + py * 2 };
   } else target = { x: VW() / 2 - fs * .8, y: innerHeight / 2 - fs * .8, w: fs * 1.6, h: fs * 1.6 };
-  spring(bub, target, dt, 190, 19);
+  spring(bub, target, dt, 150, 21);
   // squash & stretch: wider while moving fast, a little pulse on the beat
-  const speed = Math.min(1, Math.abs(bub.v.x || 0) / 2500), pulse = 1 + H.beat * .05;
-  const w = Math.max(20, bub.w * (1 + speed * .25) * pulse), h = Math.max(20, bub.h * (1 - speed * .12) * pulse);
-  const g = $('#lens-glass');
-  g.style.width = w + 'px'; g.style.height = h + 'px';
-  g.style.transform = `translate(${bub.x + (bub.w - w) / 2}px, ${bub.y + (bub.h - h) / 2}px)`;
-  const size = Math.round(w / 6) + 'x' + Math.round(h / 6); // refresh the refraction map in small steps
+  const speed = Math.min(1, Math.abs(bub.v.x || 0) / 3000), pulse = 1 + H.beat * .04;
+  const w = Math.max(20, bub.w * (1 + speed * .14) * pulse), h = Math.max(20, bub.h * (1 - speed * .07) * pulse);
   // bigger glass = gentler bend, so the word sits in the flat middle and stays readable
   const gsz = H.s.settings.glassSize || 1;
-  if (size !== bubSize) { bubSize = size; H.glass(g, { radius: h / 2, bezel: Math.min(30, h * .42), strength: Math.round(85 / Math.pow(gsz, 1.6)), blur: .6 }); }
+  if (bubSize === '') lensGlassState.key = '';
+  bubSize = 'x';
+  placeGlass($('#lens-glass'), { x: bub.x + (bub.w - w) / 2, y: bub.y + (bub.h - h) / 2, w, h }, target, lensGlassState,
+    (bw, bh) => ({ radius: bh / 2, bezel: Math.min(30, bh * .42), strength: Math.round(85 / Math.pow(gsz, 1.6)), blur: .6 }));
 }
 
 // Glass card behind the current line in Flow.
@@ -813,12 +871,11 @@ function moveCard(cur) {
   const o = $('#k-card').offsetParent.getBoundingClientRect(); // the view may be moved aside for the side panel
   const target = { x: r.left - o.left - pad, y: r.top - o.top - pad * .75, w: tw + pad * 2, h: r.height + pad * 1.5 };
   if (!kcard.init) { Object.assign(kcard, target); kcard.init = true; }
-  spring(kcard, target, dt, 120, 17);
-  const c = $('#k-card');
-  c.style.width = kcard.w + 'px'; c.style.height = kcard.h + 'px';
-  c.style.transform = `translate(${kcard.x}px, ${kcard.y}px)`;
-  const size = Math.round(kcard.w / 10) + 'x' + Math.round(kcard.h / 10);
-  if (size !== kSize) { kSize = size; H.glass(c, { radius: Math.min(kcard.h / 2, 26 * gs), bezel: 24, strength: 55, blur: 8, tone: 'saturate(1.15) brightness(.72)' }); }
+  spring(kcard, target, dt, 110, 20);
+  if (kSize === '') cardGlassState.key = '';
+  kSize = 'x';
+  placeGlass($('#k-card'), kcard, target, cardGlassState,
+    (bw, bh) => ({ radius: Math.min(bh / 2, 26 * gs), bezel: 24, strength: 55, blur: 8, tone: 'saturate(1.15) brightness(.72)' }));
 }
 
 // ---------- Spotlight background: album cover, desktop wallpaper or your own picture ----------
@@ -1114,6 +1171,8 @@ const edgeDraw = HaloEdge(document.getElementById('edgefx'), () => {
 
 // ---------- frame loop ----------
 let angle = 0, lastT = performance.now();
+// Turntable: drag the record to rewind or skip ahead
+HV.attachScrub($('#v-turntable .vinyl'), { getAngle: () => angle, setAngle: (a) => { angle = a; } });
 function frame(now) {
   const dt = (now - lastT) / 1000; lastT = now;
   const p = H.pos(), t = H.s.track;
@@ -1145,7 +1204,7 @@ function frame(now) {
       rows.forEach((r, i) => { r.classList.toggle('on', i === idx); r.classList.toggle('near', Math.abs(i - idx) === 1); });
       rows.forEach((r, i) => { if (i !== idx && r.dataset.w && !r._restore) r._restore = setTimeout(() => { r._restore = null; if (!r.classList.contains('on') && r.dataset.w) { r.textContent = r.dataset.w; delete r.dataset.w; } }, 650); });
       const cur = rows[Math.max(0, idx)];
-      if (cur && line && !line.gap) { clearTimeout(cur._restore); cur._restore = null; if (!cur.dataset.w) cur.dataset.w = cur.textContent; cur.innerHTML = wordsHtml(line); }
+      if (cur && line && !line.gap) { clearTimeout(cur._restore); cur._restore = null; if (!cur.dataset.w) cur.dataset.w = cur.textContent; cur.innerHTML = wordsHtml(line); lineAnim(cur); }
       if (cur) $('#k-lines').style.transform = `translateY(${-cur.offsetTop - cur.offsetHeight / 2}px)`;
     }
     if (rows[idx]) fillWords(rows[idx], line, p);
@@ -1155,12 +1214,13 @@ function frame(now) {
   else if (mode === 'terminal') drawTerminal(p);
   else if (mode === 'word') drawWord(p, now);
   else if (mode === 'turntable' || mode === 'sleeve') {
-    if (H.s.playing) angle = (angle + dt * 200) % 360; // 33⅓ rpm
+    if (H.s.playing && !HV.scrub.active) angle = (angle + dt * 200) % 360; // 33⅓ rpm (held still while you drag it)
     $$('.spin').forEach(el => el.style.transform = `rotate(${angle}deg)`);
     const ln = $('#tt-line');
-    if (changed || !ln.innerHTML) ln.innerHTML = line ? wordsHtml(line) : `<span class="msg">${esc(H.lyricMessage())}</span>`;
+    if (changed || !ln.innerHTML) { ln.innerHTML = line ? wordsHtml(line) : `<span class="msg">${esc(H.lyricMessage())}</span>`; if (line) lineAnim(ln); }
     fillWords(ln, line, p);
-  } else if (mode === 'lock') {
+  } else if (HV.views[mode]) HV.views[mode].draw(p, idx, line, changed, now, dt);
+  else if (mode === 'lock') {
     const d = new Date();
     $('#time').textContent = d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }).replace(/\s*[AaPp]\.?\s?[Mm]\.?$/, '');
     $('#date').textContent = d.toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'long' });
@@ -1170,6 +1230,7 @@ function frame(now) {
       const L = H.lines();
       $('#ll-prev').textContent = L[idx - 1] ? L[idx - 1].text : '';
       $('#ll-cur').innerHTML = line ? wordsHtml(line) : esc(H.lyricMessage() || '♪');
+      if (line) { lineAnim($('#ll-cur')); lineAnim(ln); }
       $('#ll-next').textContent = L[idx + 1] ? L[idx + 1].text : '';
     }
     fillWords(ln, line, p); fillWords($('#ll-cur'), line, p);
@@ -1196,6 +1257,9 @@ function maybeTip() {
     `Press ${MOD}+Space anywhere to play or pause, and ${MOD}+K to open these views.`,
     'Add a glowing edge light around the screen that moves with the beat, in Settings → Beat Glow.',
     'Press F to switch between full screen and a window.',
+    'Choose how each new line arrives (Bounce, Glide, Jelly or Pop) in Settings → Lyrics.',
+    'New views to try: Comet, Poster, Metro, Stack, Cloud, Vinyl and Fade. Open them from the island’s Views button.',
+    'In Turntable and Vinyl, drag the record backwards to rewind or forwards to skip ahead.',
   ];
   const n = (st.tipNext || 0) % TIPS.length, el = $('#tip');
   setTimeout(() => {

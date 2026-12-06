@@ -285,6 +285,7 @@
       <div class="row"><div>Esc key<small>Stops one stray press from closing the lyrics</small></div>
         <div class="seg" id="escAction"><button data-v="twice">Press twice</button><button data-v="window">Make a window</button><button data-v="close">Close</button></div></div>
       <div class="row"><div>Screen</div><select id="stageDisplay"></select></div>
+      <div class="row macOnly"><div>Colour the menu bar<small>The menu bar takes the view's colours. Move the mouse to the top to use the menu</small></div><label class="sw"><input type="checkbox" id="menuBarColor"><i></i></label></div>
       <div class="row"><div>Control bar<small>Play, pause, seek, share and close at the bottom of the screen</small></div>
         <div class="seg" id="controlBar"><button data-v="hover">When the mouse moves</button><button data-v="always">Always</button><button data-v="off">Off</button></div></div>
     </div>
@@ -313,6 +314,8 @@
       <div class="row"><div>Words not sung yet</div>
         <div style="display:flex;gap:8px;align-items:center"><input type="color" id="unsungColor" title="Pick a colour"><div class="seg" id="lyricUnsung"><button data-v="dim">Soft white</button><button data-v="tint">Tinted</button><button data-v="custom">Custom</button></div></div></div>
       <div class="row"><div>Glow<small>A soft light around the line being sung</small></div><label class="sw"><input type="checkbox" id="lyricGlow"><i></i></label></div>
+      <div class="row"><div>New line<small>How each new line arrives. Click one to see it in the preview</small></div>
+        <div class="seg" id="lineAnim"><button data-v="bounce">Bounce</button><button data-v="glide">Glide</button><button data-v="jelly">Jelly</button><button data-v="pop">Pop</button><button data-v="off">Off</button></div></div>
       <div class="row"><div>Size</div><input type="range" id="textScale" min="0.7" max="1.5" step="0.05"></div>
     </div>
     <h2>Language</h2>
@@ -435,11 +438,12 @@
 </main>
 </div>
 <script src="edge.js"></script>
+<script src="lineanim.js"></script>
 <script>
 const $ = (id) => document.getElementById(id);
 const set = (k, v) => window.halo.setSetting(k, v);
 const MAC = window.halo.platform === 'darwin';
-let info = null, state = null;
+let info = null, state = null, lastLineAnim = 'bounce';
 if (MAC) document.body.classList.add('mac');
 window.halo.getSettingsInfo().then(i => document.documentElement.classList.toggle('native', !!i.nativeGlass));
 
@@ -494,6 +498,8 @@ function render() {
   $('unsungColor').style.visibility = unMode === 'custom' ? 'visible' : 'hidden';
   if (unMode === 'custom') $('unsungColor').value = un;
   $('lyricGlow').checked = !!s.lyricGlow;
+  lastLineAnim = s.lineAnim || 'bounce';
+  document.querySelectorAll('#lineAnim button').forEach(b => b.classList.toggle('on', b.dataset.v === lastLineAnim));
   const acc = col === 'album' ? '#8a5cff' : col === 'album2' ? '#ff5fa2' : col;
   $('lpv').style.setProperty('--accent', acc);
   $('lpv').style.setProperty('--unsung', unMode === 'dim' ? 'rgba(255,255,255,.35)' : unMode === 'tint' ? 'color-mix(in srgb, var(--accent) 45%, rgba(255,255,255,.28))' : `color-mix(in srgb, ${un} 75%, transparent)`);
@@ -505,7 +511,7 @@ function render() {
   for (const [k, d] of [['islandShow', 'loaded'], ['islandHover', 'peek']]) document.querySelectorAll('#' + k + ' button').forEach(b => b.classList.toggle('on', b.dataset.v === (s[k] || d)));
   $('textScale').value = s.textScale || 1;
   document.querySelectorAll('#lensStyle button').forEach(b => b.classList.toggle('on', b.dataset.v === (s.lensStyle || 'focus')));
-  for (const k of ['realGlass', 'flowCard', 'glassPanels', 'blobs', 'beat', 'island', 'lockCover', 'idleLock']) $(k).checked = s[k] !== false;
+  for (const k of ['realGlass', 'flowCard', 'glassPanels', 'blobs', 'beat', 'island', 'lockCover', 'idleLock', 'menuBarColor']) $(k).checked = s[k] !== false;
   $('autoStart').checked = !!s.autoStart;
   $('lockWallpaper').checked = !!s.lockWallpaper;
   if (MAC) {
@@ -593,7 +599,10 @@ document.querySelectorAll('#lyricUnsung button').forEach(b => b.onclick = () => 
 $('unsungColor').value = '#7f8cff';
 $('unsungColor').oninput = (e) => set('lyricUnsung', e.target.value);
 $('lyricGlow').onchange = (e) => set('lyricGlow', e.target.checked);
-const FAV_VIEWS = { karaoke: 'Flow', lens: 'Lens', 'lens-liquid': 'Glass', stars: 'Stars', word: 'Spotlight', terminal: 'Terminal', turntable: 'Turntable', sleeve: 'Sleeve', lock: 'Lock' };
+const playLpv = (v) => { if (v && v !== 'off') HaloLineAnim.play($('lpv'), v); };
+document.querySelectorAll('#lineAnim button').forEach(b => b.onclick = () => { set('lineAnim', b.dataset.v); playLpv(b.dataset.v); });
+document.querySelectorAll('.item[data-go="lyrics"]').forEach(i => i.addEventListener('click', () => setTimeout(() => playLpv(lastLineAnim), 250)));
+const FAV_VIEWS = { karaoke: 'Flow', lens: 'Lens', 'lens-liquid': 'Glass', stars: 'Stars', word: 'Spotlight', terminal: 'Terminal', turntable: 'Turntable', sleeve: 'Sleeve', comet: 'Comet', poster: 'Poster', metro: 'Metro', stack: 'Stack', cloud: 'Cloud', vinyl: 'Vinyl', fade: 'Fade', lock: 'Lock' };
 if (MAC) delete FAV_VIEWS.lock;
 $('islandFavs').innerHTML = Object.entries(FAV_VIEWS).map(([v, n]) => `<button class="swl" data-fav="${v}">${n}</button>`).join('');
 document.querySelectorAll('#islandFavs [data-fav]').forEach(b => b.onclick = () => {
@@ -616,7 +625,7 @@ $('lockPreview').onclick = () => set('lockPreview', Date.now());
 for (const k of ['islandShow', 'islandHover']) document.querySelectorAll('#' + k + ' button').forEach(b => b.onclick = () => set(k, b.dataset.v));
 $('textScale').oninput = (e) => set('textScale', +e.target.value);
 document.querySelectorAll('#lensStyle button').forEach(b => b.onclick = () => set('lensStyle', b.dataset.v));
-for (const k of ['realGlass', 'flowCard', 'glassPanels', 'blobs', 'beat', 'island', 'lockCover', 'idleLock', 'autoStart', 'lockWallpaper', 'lockWidget', 'songPeek', 'glassHover', 'notchIsland']) $(k).onchange = (e) => set(k, e.target.checked);
+for (const k of ['realGlass', 'flowCard', 'glassPanels', 'blobs', 'beat', 'island', 'lockCover', 'idleLock', 'autoStart', 'lockWallpaper', 'lockWidget', 'songPeek', 'glassHover', 'notchIsland', 'menuBarColor']) $(k).onchange = (e) => set(k, e.target.checked);
 document.querySelectorAll('#wordBg button').forEach(b => b.onclick = () => set('wordBg', b.dataset.v));
 for (const k of ['islandOpen', 'escAction']) document.querySelectorAll('#' + k + ' button').forEach(b => b.onclick = () => set(k, b.dataset.v));
 $('pickWordBg').onclick = () => window.halo.pickWordBg();
