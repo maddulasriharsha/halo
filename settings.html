@@ -87,6 +87,7 @@
   .seg { display: flex; background: rgba(255,255,255,.1); border-radius: 8px; padding: 2px; flex: none; }
   .seg button { white-space: nowrap; border: 0; background: none; color: #fff; padding: 5px 10px; border-radius: 6px; cursor: pointer; font: inherit; font-size: 12.5px; opacity: .72; }
   .seg button.on { background: rgba(255,255,255,.24); opacity: 1; box-shadow: 0 1px 3px rgba(0,0,0,.2); }
+  .beta { font-size: 8.5px; font-weight: 800; letter-spacing: .04em; text-transform: uppercase; padding: 1px 4px; border-radius: 4px; background: #ffd60a; color: #000; vertical-align: 1px; margin-left: 3px; }
   .btn { border: 0; background: rgba(255,255,255,.14); color: #fff; padding: 6px 12px; border-radius: 7px; cursor: pointer; font: inherit; font-size: 12.5px; white-space: nowrap; }
   .btn:hover { background: rgba(255,255,255,.22); } .btn:disabled { opacity: .35; cursor: default; }
   .swatches { display: flex; gap: 7px; align-items: center; flex-wrap: wrap; justify-content: flex-end; }
@@ -396,8 +397,9 @@
     <div class="edgepv hide-in-search"><canvas id="edgePv"></canvas><span>A line of light around the screen in the full-screen views<span class="macOnly"> and on the lock screen</span></span></div>
     <div class="card">
       <div class="row"><div>Style<small id="edgeNote">With the beat: the edges glow with the music. Pulse: the line pushes brighter on strong beats. Running light: a bright bar of light round the corners that leaps ahead on the beat and on each new line</small></div>
-        <div class="seg" id="edgeLight"><button data-v="off">Off</button><button data-v="beat" id="edgeBeatBtn">With the beat</button><button data-v="steady">Line</button><button data-v="pulse">Pulse</button><button data-v="run">Running light</button></div></div>
+        <div class="seg" id="edgeLight"><button data-v="off">Off</button><button data-v="beat" id="edgeBeatBtn">With the beat</button><button data-v="steady">Line</button><button data-v="pulse">Pulse</button><button data-v="run">Running light <span class="beta">Beta</span></button></div></div>
       <div class="row"><div>Colour<small>Any colour you like: click the swatch</small></div><div style="display:flex;gap:8px;align-items:center"><div class="seg" id="edgeColor"><button data-v="lyric">Lyric colour</button><button data-v="white">White</button><button data-v="custom" id="edgeCustomBtn">Your colour</button></div><input type="color" id="edgeHex" value="#8a5cff" style="width:38px;height:30px;border:0;padding:0;background:none;cursor:pointer"></div></div>
+      <div class="row"><div>Glow strength<small>How big and bright the beat glow is</small></div><div class="seg" id="glowStrength"><button data-v="0.6">Soft</button><button data-v="1">Normal</button><button data-v="1.6">Strong</button><button data-v="2.4">Max</button></div></div>
     </div>
   </div>
 
@@ -591,6 +593,7 @@ function render() {
   $('off-lock').textContent = (s.lockCover === false || !s.lockCover) && !(MAC && s.lockWidget !== false) ? 'Off' : '';
   $('off-beat').textContent = MAC ? ((s.edgeLight || 'run') === 'off' ? 'Off' : '') : s.beat === false && (s.edgeLight || 'beat') === 'beat' ? 'Off' : '';
   for (const [k, d] of [['edgeLight', MAC ? 'run' : 'beat']]) document.querySelectorAll('#' + k + ' button').forEach(b => b.classList.toggle('on', b.dataset.v === (s[k] || d)));
+  document.querySelectorAll('#glowStrength button').forEach(b => b.classList.toggle('on', +b.dataset.v === (+s.glowStrength || 1)));
   { const ec = s.edgeColor || 'lyric', kind = ec.startsWith('#') ? 'custom' : ec;
     document.querySelectorAll('#edgeColor button').forEach(b => b.classList.toggle('on', b.dataset.v === kind));
     if (ec.startsWith('#')) $('edgeHex').value = ec; }
@@ -665,7 +668,7 @@ $('lyricGlow').onchange = (e) => set('lyricGlow', e.target.checked);
 const playLpv = (v) => { if (v && v !== 'off') HaloLineAnim.play($('lpv'), v); };
 document.querySelectorAll('#lineAnim button').forEach(b => b.onclick = () => { set('lineAnim', b.dataset.v); playLpv(b.dataset.v); });
 document.querySelectorAll('.item[data-go="lyrics"]').forEach(i => i.addEventListener('click', () => setTimeout(() => playLpv(lastLineAnim), 250)));
-const FAV_VIEWS = { karaoke: 'Flow', lens: 'Lens', 'lens-liquid': 'Glass', stars: 'Stars', word: 'Spotlight', terminal: 'Terminal', turntable: 'Turntable', sleeve: 'Sleeve', comet: 'Comet', poster: 'Poster', metro: 'Metro', stack: 'Stack', cloud: 'Cloud', vinyl: 'Vinyl', fade: 'Fade', lock: 'Lock' };
+const FAV_VIEWS = { karaoke: 'Flow', lens: 'Lens', 'lens-liquid': 'Glass', stars: 'Stars', word: 'Spotlight', terminal: 'Terminal', turntable: 'Turntable', sleeve: 'Sleeve', comet: 'Comet (Beta)', poster: 'Poster', metro: 'Metro', stack: 'Stack', cloud: 'Cloud', vinyl: 'Vinyl', fade: 'Fade', lock: 'Lock' };
 if (MAC) delete FAV_VIEWS.lock;
 $('islandFavs').innerHTML = Object.entries(FAV_VIEWS).map(([v, n]) => `<button class="swl" data-fav="${v}">${n}</button>`).join('');
 document.querySelectorAll('#islandFavs [data-fav]').forEach(b => b.onclick = () => {
@@ -681,6 +684,7 @@ document.querySelectorAll('#viewBg button').forEach(b => b.onclick = () => { set
 $('pickViewBg').onclick = () => window.halo.pickWordBg(true);
 document.querySelectorAll('[data-item]').forEach(c => c.onchange = () => set('panelItems', [...document.querySelectorAll('[data-item]')].filter(x => x.checked).map(x => x.dataset.item)));
 document.querySelectorAll('#edgeLight button').forEach(b => b.onclick = () => set('edgeLight', b.dataset.v));
+document.querySelectorAll('#glowStrength button').forEach(b => b.onclick = () => set('glowStrength', +b.dataset.v));
 document.querySelectorAll('#edgeColor button').forEach(b => b.onclick = () => set('edgeColor', b.dataset.v === 'custom' ? $('edgeHex').value : b.dataset.v));
 $('edgeHex').oninput = (e) => set('edgeColor', e.target.value);
 // live preview of the edge light (the "with the beat" style shows as a pulse here: no music to listen to)

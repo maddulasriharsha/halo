@@ -118,6 +118,7 @@
   .tile .pin { position: absolute; top: 2px; right: 4px; font-size: 11px; opacity: 0; color: #fff; transition: opacity .12s; }
   .tile:hover .pin, .tile .pin.on { opacity: 1; }
   .tile .pin.on { color: #ffd60a; }
+  .tile .beta { position: absolute; top: 2px; left: 3px; font-size: 7px; font-weight: 800; letter-spacing: .04em; text-transform: uppercase; padding: 1px 3px; border-radius: 3px; background: #ffd60a; color: #000; }
   .tile.gear-tile svg.g { fill: #fff; }
   #pill.dragging { cursor: grabbing; }
   .chip { font-size: 11px; padding: 4px 10px; border-radius: 10px; background: rgba(255,255,255,.1); cursor: pointer; }
@@ -406,7 +407,8 @@ const G = {  // tiny pictures of each view
 const VIEWS = { karaoke: 'Flow', lens: 'Lens', 'lens-liquid': 'Glass', stars: 'Stars', word: 'Spotlight', terminal: 'Terminal', turntable: 'Turntable', sleeve: 'Sleeve', lock: 'Lock',
   comet: 'Comet', poster: 'Poster', metro: 'Metro', stack: 'Stack', cloud: 'Cloud', vinyl: 'Vinyl', fade: 'Fade' };
 if (window.halo.platform === 'darwin') { delete VIEWS.lock; $('vDeskLabel').textContent = 'Desktop'; } // Mac: the real lock screen has the player
-const tile = (id) => `<div class="tile" data-stage="${id}"><div class="bgc"></div><svg class="g" viewBox="0 0 44 32">${G[id]}</svg><div class="nm">${VIEWS[id]}</div><span class="pin" data-pin="${id}" title="Pin to the player">★</span></div>`;
+const BETA = ['comet']; // still being tested
+const tile = (id) => `<div class="tile" data-stage="${id}"><div class="bgc"></div><svg class="g" viewBox="0 0 44 32">${G[id]}</svg><div class="nm">${VIEWS[id]}</div>${BETA.includes(id) ? '<span class="beta">Beta</span>' : ''}<span class="pin" data-pin="${id}" title="Pin to the player">★</span></div>`;
 $('vLyrics').innerHTML = ['karaoke', 'lens', 'lens-liquid', 'stars', 'word', 'terminal', 'comet', 'poster', 'metro', 'stack', 'cloud'].map(tile).join('');
 $('vDesk').innerHTML = ['turntable', 'sleeve', 'vinyl', 'fade'].concat(VIEWS.lock ? ['lock'] : []).map(tile).join('') + `<div class="tile gear-tile" data-settings="1"><svg class="g" viewBox="0 0 24 24" style="width:22px;height:22px;top:12px"><path d="M19.4 13a7.5 7.5 0 0 0 0-2l2.1-1.6-2-3.5-2.5 1a7.4 7.4 0 0 0-1.7-1L15 3h-4l-.4 2.7a7.4 7.4 0 0 0-1.7 1l-2.5-1-2 3.5L6.6 11a7.5 7.5 0 0 0 0 2l-2.1 1.6 2 3.5 2.5-1a7.4 7.4 0 0 0 1.7 1L11 21h4l.4-2.7a7.4 7.4 0 0 0 1.7-1l2.5 1 2-3.5zM13 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7z" transform="translate(-1 0)"/></svg><div class="nm">Settings</div></div>`;
 const favs = () => { const f = H.s.settings && H.s.settings.islandFavs; return Array.isArray(f) ? f.filter(v => VIEWS[v]) : ['karaoke', 'lens', 'word']; };
