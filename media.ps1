@@ -66,7 +66,11 @@ interface IAudioEndpointVolume {
   int GetMute(out bool pbMute);
 }
 [Guid("D666063F-1587-4E43-81F1-B948E807363F"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
-interface IMMDevice { int Activate(ref Guid id, int clsCtx, IntPtr activationParams, out IAudioEndpointVolume aev); }
+interface IMMDevice { int Activate(ref Guid id, int clsCtx, IntPtr activationParams, out IAudioEndpointVolume aev); int OpenPropertyStore(int access, out IPropertyStore props); }
+[StructLayout(LayoutKind.Sequential)] public struct PKey { public Guid fmt; public int pid; }
+[StructLayout(LayoutKind.Sequential)] public struct PVar { public ushort vt; ushort r1, r2, r3; public IntPtr p; public IntPtr p2; }
+[Guid("886d8eeb-8cf2-4446-8d02-cdba1dbdcf99"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+interface IPropertyStore { int GetCount(out int n); int GetAt(int i, out PKey k); int GetValue(ref PKey k, out PVar v); }
 [Guid("A95664D2-9614-4F35-A746-DE8DB63617E6"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
 interface IMMDeviceEnumerator { int f(); int GetDefaultAudioEndpoint(int dataFlow, int role, out IMMDevice endpoint); }
 [ComImport, Guid("BCDE0395-E52F-467C-8E3D-C4579291692E")] class MMDeviceEnumeratorComObject { }
@@ -79,12 +83,25 @@ public static class HaloVol {
   }
   public static float Get() { float v = -1; Ep().GetMasterVolumeLevelScalar(out v); return v; }
   public static bool Muted() { bool m = false; Ep().GetMute(out m); return m; }
+  [DllImport("ole32.dll")] static extern int PropVariantClear(ref PVar v);
+  // The sound output in use: its name and what kind it is (3 = headphones, 5 = headset), for the island.
+  public static string Device() {
+    var en = new MMDeviceEnumeratorComObject() as IMMDeviceEnumerator; IMMDevice dev = null;
+    Marshal.ThrowExceptionForHR(en.GetDefaultAudioEndpoint(0, 1, out dev));
+    IPropertyStore ps = null; Marshal.ThrowExceptionForHR(dev.OpenPropertyStore(0, out ps));
+    var kn = new PKey { fmt = new Guid("a45c254e-df1c-4efd-8020-67d146a850e0"), pid = 14 };
+    var kf = new PKey { fmt = new Guid("1da5d803-d492-4edd-8c23-e0c0ffee7f0e"), pid = 0 };
+    PVar v; string name = ""; int ff = 0;
+    if (ps.GetValue(ref kn, out v) == 0) { if (v.vt == 31) name = Marshal.PtrToStringUni(v.p); PropVariantClear(ref v); }
+    if (ps.GetValue(ref kf, out v) == 0) { if (v.vt == 19) ff = (int)v.p.ToInt64(); PropVariantClear(ref v); }
+    return ff + "|" + name;
+  }
   public static void Set(float v) { Ep().SetMasterVolumeLevelScalar(Math.Max(0f, Math.Min(1f, v)), Guid.Empty); }
 }
 "@
   [void][HaloVol]::Get(); $volOk = $true
 } catch { }
-$lastVol = ''
+$lastVol = ''; $lastDev = $null; $devAt = 0
 
 $mgr = Await ([Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager]::RequestAsync()) `
              ([Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager])
@@ -167,6 +184,10 @@ while ($true) {
       $vk = "$v|$mu"
       if ($vk -ne $lastVol) { $lastVol = $vk; Out-Json @{ type = 'vol'; v = $v; mute = $mu } }
     } catch { }
+    if (([Environment]::TickCount - $devAt) -gt 2000) {
+      $devAt = [Environment]::TickCount
+      try { $d = [HaloVol]::Device(); if ($d -ne $lastDev) { $lastDev = $d; $i = $d.IndexOf('|'); Out-Json @{ type = 'dev'; ff = [int]$d.Substring(0, $i); name = $d.Substring($i + 1) } } } catch { }
+    }
   }
 
   if ($null -eq $session) {

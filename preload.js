@@ -1,4 +1,4 @@
-const { contextBridge, ipcRenderer } = require('electron');
+const { contextBridge, ipcRenderer, webUtils } = require('electron');
 
 contextBridge.exposeInMainWorld('halo', {
   getState: () => ipcRenderer.invoke('get-state'),
@@ -28,6 +28,11 @@ contextBridge.exposeInMainWorld('halo', {
   setSetting: (k, v) => ipcRenderer.send('set-setting', k, v),
   getSettingsInfo: () => ipcRenderer.invoke('settings-info'),
   openSettings: (page) => ipcRenderer.send('open-settings', page),
+  shelf: (a, x) => ipcRenderer.send('shelf', a, x),
+  shelfAdd: (files) => ipcRenderer.send('shelf', 'add', [...files].map(f => { try { return webUtils.getPathForFile(f); } catch { return ''; } }).filter(Boolean)),
+  focus: (v) => ipcRenderer.send('focus', v),
+  islandRect: (r) => ipcRenderer.send('island-rect', r),
+  license: (a, k) => ipcRenderer.invoke('license', a, k),
   welcome: (a) => ipcRenderer.send('welcome', a),
   glassSource: () => ipcRenderer.invoke('glass-source'),
   wallpaper: () => ipcRenderer.invoke('wallpaper'),

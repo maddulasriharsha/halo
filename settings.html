@@ -72,6 +72,14 @@
   .sw input:checked + i { background: var(--a); }
   .sw input:checked + i::after { transform: translateX(16px); }
   .sw input:disabled + i { opacity: .4; cursor: default; }
+  input.txt { width: 230px; background: rgba(255,255,255,.12); color: #fff; border: 0; border-radius: 7px; padding: 6px 9px; font: inherit; font-size: 12.5px; outline: 0; }
+  input.txt:focus { box-shadow: 0 0 0 2px rgba(10,132,255,.6); }
+  .shapes { display: flex; gap: 8px; flex-wrap: wrap; }
+  .shape { width: 86px; height: 70px; border-radius: 12px; background: rgba(255,255,255,.06); box-shadow: inset 0 0 0 1px rgba(255,255,255,.12); cursor: pointer; position: relative; border: 0; color: #fff; font: inherit; padding: 0; transition: background .15s, box-shadow .15s; }
+  .shape:hover { background: rgba(255,255,255,.12); }
+  .shape.on { box-shadow: inset 0 0 0 2px #0a84ff; background: rgba(10,132,255,.14); }
+  .shape svg { position: absolute; left: 8px; top: 6px; width: 70px; height: 40px; }
+  .shape span { position: absolute; left: 0; right: 0; bottom: 6px; font-size: 11.5px; text-align: center; }
   select, input[type=number] { background: rgba(255,255,255,.12); color: #fff; border: 0; border-radius: 7px; padding: 5px 8px; font: inherit; outline: 0; }
   select option { background: #2a2d35; }
   input[type=range] { width: 170px; accent-color: var(--a); }
@@ -193,6 +201,16 @@
     <h1><span class="ic" style="background:#1c1c1e"><svg viewBox="0 0 24 24"><rect x="3" y="8" width="18" height="8" rx="4"/></svg></span>Island</h1>
     <div class="card"><div class="row"><div>Show island</div><label class="sw"><input type="checkbox" id="island"><i></i></label></div></div>
     <div class="cap">The bar at the top of the screen showing what's playing.</div>
+    <h2>Shape</h2>
+    <div class="card"><div class="row" style="display:block">
+      <div class="shapes" id="islandStyle">
+        <button class="shape" data-v="pill"><svg viewBox="0 0 70 40"><rect x="1" y="1" width="68" height="38" rx="5" fill="none" stroke="rgba(255,255,255,.2)"/><rect x="20" y="4" width="30" height="7" rx="3.5" fill="#000" stroke="rgba(255,255,255,.5)"/></svg><span>Pill</span></button>
+        <button class="shape" data-v="bubble"><svg viewBox="0 0 70 40"><rect x="1" y="1" width="68" height="38" rx="5" fill="none" stroke="rgba(255,255,255,.2)"/><circle cx="56" cy="12" r="7" fill="#0a84ff" stroke="#fff" stroke-width="1.5"/></svg><span>Bubble</span></button>
+        <button class="shape" data-v="line"><svg viewBox="0 0 70 40"><rect x="1" y="1" width="68" height="38" rx="5" fill="none" stroke="rgba(255,255,255,.2)"/><rect x="22" y="4" width="26" height="2" rx="1" fill="#0a84ff"/><rect x="22" y="3" width="26" height="4" rx="2" fill="#0a84ff" opacity=".3"/></svg><span>Line</span></button>
+        <button class="shape" data-v="tab"><svg viewBox="0 0 70 40"><rect x="1" y="1" width="68" height="38" rx="5" fill="none" stroke="rgba(255,255,255,.2)"/><rect x="62" y="10" width="7" height="18" rx="3" fill="#000" stroke="rgba(255,255,255,.5)"/></svg><span>Side tab</span></button>
+        <button class="shape" data-v="dock"><svg viewBox="0 0 70 40"><rect x="1" y="1" width="68" height="38" rx="5" fill="none" stroke="rgba(255,255,255,.2)"/><rect x="20" y="29" width="30" height="7" rx="3.5" fill="#000" stroke="rgba(255,255,255,.5)"/></svg><span>Bottom</span></button>
+      </div></div></div>
+    <div class="cap">Bubble: the album cover, with the song's progress around it; drag it anywhere. Line: a thin line that glows with the beat. Side tab: on the right edge; drag it up or down. Bottom: above the taskbar.</div>
     <div class="preview pv-island hide-in-search" id="pvIsland" style="margin-top:14px"><div class="shade"></div><div class="pill"><span class="cv"></span><span class="t">Song</span><span class="bars"><i></i><i></i><i></i></span></div><div class="hint">Hover to see it open</div></div>
     <h2>Behaviour</h2>
     <div class="card">
@@ -211,7 +229,24 @@
     <div class="card">
       <div class="row"><div>Volume<small>Shows the volume in the island when you change it</small></div><label class="sw"><input type="checkbox" id="volumeHud"><i></i></label></div>
       <div class="row"><div>Battery<small>Plugged in, unplugged, low battery and fully charged (laptops)</small></div><label class="sw"><input type="checkbox" id="batteryAlert"><i></i></label></div>
-      <div class="row"><div>Timers<small>The countdown of a timer or sleep timer in the island</small></div><label class="sw"><input type="checkbox" id="islandTimer"><i></i></label></div>
+      <div class="row"><div>Timers<small>The countdown of a timer, focus timer or sleep timer in the island</small></div><label class="sw"><input type="checkbox" id="islandTimer"><i></i></label></div>
+    </div>
+    <h2>Activities</h2>
+    <div class="card">
+      <div class="row"><div>Downloads<small>The size while a file downloads, then "Downloaded". Click it to see the file</small></div><label class="sw"><input type="checkbox" id="actDownloads"><i></i></label></div>
+      <div class="row"><div>Screenshots<small>A little picture of each screenshot you take. Click it to open</small></div><label class="sw"><input type="checkbox" id="actShots"><i></i></label></div>
+      <div class="row"><div>Copied<small>Shows the start of what you copy</small></div><label class="sw"><input type="checkbox" id="actClipboard"><i></i></label></div>
+      <div class="row winOnly"><div>Camera and microphone<small>A green dot while an app uses the camera, orange for the microphone, with the app's name</small></div><label class="sw"><input type="checkbox" id="actCamMic"><i></i></label></div>
+      <div class="row winOnly"><div>Headphones and speakers<small>When the sound moves to other headphones or speakers, with the battery of Bluetooth headphones when Windows knows it</small></div><label class="sw"><input type="checkbox" id="actDevices"><i></i></label></div>
+      <div class="row"><div>Internet<small>When the connection drops and when it's back</small></div><label class="sw"><input type="checkbox" id="actNetwork"><i></i></label></div>
+      <div class="row"><div>File shelf<small>Drop files on the island to keep them handy. They show in the open player: click one to open it, or drag it out into any app</small></div><label class="sw"><input type="checkbox" id="shelf"><i></i></label></div>
+      <div class="row"><div>Empty the shelf</div><button class="btn" id="shelfClear">Remove all</button></div>
+    </div>
+    <h2>Calendar</h2>
+    <div class="card">
+      <div class="row"><div>Next event<small>Paste your calendar's private link (it ends in .ics). Google Calendar: Settings → your calendar → "Secret address in iCal format". Outlook: Calendar → Shared calendars → Publish. The island counts down from 15 minutes before</small></div>
+        <input class="txt" id="calUrl" placeholder="https://…/basic.ics" spellcheck="false"></div>
+      <div class="row"><div><small id="calNote" style="margin:0">Daily and weekly repeats are understood; more unusual repeats may be missed</small></div></div>
     </div>
     <h2>Where</h2>
     <div class="card">
@@ -368,6 +403,13 @@
         <div class="seg" id="timerBtns"><button data-v="5">5 min</button><button data-v="10">10</button><button data-v="15">15</button><button data-v="25">25</button><button data-v="45">45</button><button data-v="60">60</button></div></div>
       <div class="row"><div>Stop the timer</div><button class="btn" id="timerCancel">Cancel</button></div>
     </div>
+    <h2>Focus timer</h2>
+    <div class="card">
+      <div class="row"><div>Focus, then a break<small id="focusState">Work for a while, then a short break, over and over. Every fourth break is 15 minutes</small></div>
+        <button class="btn" id="focusBtn">Start</button></div>
+      <div class="row"><div>Focus for</div><div class="seg" id="focusMins"><button data-v="15">15 min</button><button data-v="25">25</button><button data-v="50">50</button></div></div>
+      <div class="row"><div>Breaks of</div><div class="seg" id="breakMins"><button data-v="5">5 min</button><button data-v="10">10</button></div></div>
+    </div>
     <h2>Sleep timer</h2>
     <div class="card">
       <div class="row"><div>Pause the music after<small id="sleepState">Off</small></div>
@@ -422,6 +464,10 @@
   <div class="page" data-page="system">
     <h1><span class="ic" style="background:#8e8e93"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/></svg></span>System</h1>
     <div class="card"><div class="row"><div id="autoStartLabel">Start Halo with Windows</div><label class="sw"><input type="checkbox" id="autoStart"><i></i></label></div></div>
+    <h2>Licence</h2>
+    <div class="card">
+      <div class="row"><div id="licLabel">Licence<small id="licNote"></small></div><button class="btn" id="licBtn">Change key</button></div>
+    </div>
     <h2>Help</h2>
     <div class="card">
       <div class="row"><div>Tips<small>Now and then, a short tip about something Halo can do shows in the full-screen views</small></div><label class="sw"><input type="checkbox" id="tips"><i></i></label></div>
@@ -541,7 +587,11 @@ function render() {
   for (const [k, d] of [['islandOpen', 'pause'], ['escAction', 'twice']]) document.querySelectorAll('#' + k + ' button').forEach(b => b.classList.toggle('on', b.dataset.v === (s[k] || d)));
   $('songPeek').checked = !!s.songPeek; $('glassHover').checked = !!s.glassHover;
   for (const [k, d] of [['controlBar', 'hover'], ['lyricsExtra', 'off'], ['shareFormat', 'story'], ['autoUpdate', MAC ? 'notify' : 'auto']]) document.querySelectorAll('#' + k + ' button').forEach(b => b.classList.toggle('on', b.dataset.v === (s[k] || d)));
-  for (const k of ['volumeHud', 'batteryAlert', 'islandTimer', 'sleepFade', 'shareCopy', 'tips']) $(k).checked = s[k] !== false;
+  for (const k of ['volumeHud', 'batteryAlert', 'islandTimer', 'sleepFade', 'shareCopy', 'tips', 'actDownloads', 'actShots', 'actCamMic', 'actDevices', 'actNetwork', 'shelf']) $(k).checked = s[k] !== false;
+  $('actClipboard').checked = !!s.actClipboard;
+  if (document.activeElement !== $('calUrl')) $('calUrl').value = s.calUrl || '';
+  document.querySelectorAll('#islandStyle .shape').forEach(b => b.classList.toggle('on', b.dataset.v === (s.islandStyle || 'pill')));
+  for (const [k, d] of [['focusMins', 25], ['breakMins', 5]]) document.querySelectorAll('#' + k + ' button').forEach(b => b.classList.toggle('on', +b.dataset.v === (+s[k] || d)));
   $('widget').checked = !!s.widget; $('widgetTop').checked = !!s.widgetTop;
   $('translateTo').value = s.translateTo || 'en';
   $('trRow').style.display = s.lyricsExtra === 'translate' ? '' : 'none';
@@ -632,6 +682,22 @@ $('pickWordBg').onclick = () => window.halo.pickWordBg();
 for (const k of ['controlBar', 'lyricsExtra', 'shareFormat', 'autoUpdate']) document.querySelectorAll('#' + k + ' button').forEach(b => b.onclick = () => set(k, b.dataset.v));
 for (const k of ['volumeHud', 'batteryAlert', 'islandTimer', 'sleepFade', 'shareCopy', 'widget', 'widgetTop', 'tips']) $(k).onchange = (e) => set(k, e.target.checked);
 $('tourBtn').onclick = () => window.halo.welcome('open');
+for (const k of ['actDownloads', 'actShots', 'actClipboard', 'actCamMic', 'actDevices', 'actNetwork', 'shelf']) $(k).onchange = (e) => set(k, e.target.checked);
+$('shelfClear').onclick = () => set('shelfClear', true);
+$('calUrl').onchange = (e) => { const v = e.target.value.trim(); if (v && !/^(https|webcal):\/\//i.test(v)) { $('calNote').textContent = 'That doesn’t look like a calendar link (it should start with https:// or webcal://)'; return; } $('calNote').textContent = v ? 'Saved. Halo checks it every 10 minutes' : 'Daily and weekly repeats are understood; more unusual repeats may be missed'; set('calUrl', v); };
+document.querySelectorAll('#islandStyle .shape').forEach(b => b.onclick = () => set('islandStyle', b.dataset.v));
+for (const k of ['focusMins', 'breakMins']) document.querySelectorAll('#' + k + ' button').forEach(b => b.onclick = () => set(k, +b.dataset.v));
+$('focusBtn').onclick = () => window.halo.focus(!((state && state.timers) || {}).focus);
+$('licBtn').onclick = () => window.halo.license('open');
+async function showLicense() {
+  const s = await window.halo.license('status'); if (!s) return;
+  const lab = $('licLabel').firstChild;
+  if (s.kind === 'perm') { lab.textContent = 'Licence: permanent'; $('licNote').textContent = 'Halo is activated on this computer for good'; }
+  else if (s.kind === 'trial' && s.ok) { lab.textContent = `Licence: trial, ${s.daysLeft} day${s.daysLeft === 1 ? '' : 's'} left`;
+    $('licNote').textContent = 'The 3-month trial ends on ' + new Date(s.ends).toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' }) + '. Ask the person who gave you Halo for a licence key.'; }
+  else { lab.textContent = 'Licence: not active'; $('licNote').textContent = ''; }
+}
+showLicense(); window.halo.onSettings(() => showLicense());
 $('translateTo').onchange = (e) => set('translateTo', e.target.value);
 document.querySelectorAll('#timerBtns button').forEach(b => b.onclick = () => window.halo.timer(+b.dataset.v));
 document.querySelectorAll('#sleepBtns button').forEach(b => b.onclick = () => window.halo.sleep(b.dataset.v === 'song' ? 'song' : +b.dataset.v));
@@ -650,7 +716,10 @@ function showTimers(s) {
   const tm = (s && s.timers) || {}, now = Date.now(), hm = (t) => new Date(t).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
   $('timerState').textContent = tm.timerEnd > now ? `Running · ${Math.ceil((tm.timerEnd - now) / 60000)} min left (ends ${hm(tm.timerEnd)})` : "The island counts down and lets you know when it's over";
   $('sleepState').textContent = tm.sleepSong ? 'Pauses when this song ends' : tm.sleepEnd > now ? `Pauses at ${hm(tm.sleepEnd)} · ${Math.ceil((tm.sleepEnd - now) / 60000)} min left` : 'Off';
-  $('off-timers').textContent = tm.timerEnd > now || tm.sleepEnd > now || tm.sleepSong ? 'On' : '';
+  const f = tm.focus;
+  $('focusState').textContent = f && f.end > now ? `${f.phase === 'break' ? 'On a break' : 'Focusing'} · round ${f.round} · ${Math.ceil((f.end - now) / 60000)} min left` : 'Work for a while, then a short break, over and over. Every fourth break is 15 minutes';
+  $('focusBtn').textContent = f ? 'Stop' : 'Start';
+  $('off-timers').textContent = tm.timerEnd > now || tm.sleepEnd > now || tm.sleepSong || f ? 'On' : '';
 }
 setInterval(() => showTimers(state), 1000);
 $('glassSize').oninput = (e) => set('glassSize', +e.target.value);

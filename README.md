@@ -68,6 +68,11 @@ Everything works on Mac except the beat effects, which need a newer macOS method
 - **Share a lyric**: press S (or the share button) for a picture of the line being sung on the album cover, as a story, square or wide picture. Saved in Pictures › Halo and copied, ready to paste.
 - **Desktop widget**: a small glass player with the lyric line that sits on your desktop (or on top of everything). Drag it anywhere.
 - **Island alerts**: volume when you change it, charging / unplugged / low battery, and timer countdowns.
+- **Island shapes**: the pill, a round bubble with the album cover (drag it anywhere), a thin line that glows with the beat, a tab on the right edge of the screen, or at the bottom above the taskbar (Settings → Island → Shape).
+- **Island activities**: downloads (size while downloading, then "Downloaded"), screenshots with a little picture, what you copied (off at first), camera and microphone in use with the app's name (Windows), headphones or speakers switched with the battery of Bluetooth headphones (Windows), and the internet dropping and coming back.
+- **File shelf**: drop files on the island to keep them handy; they show in the open player, where you can open them or drag them out into any app.
+- **Next event**: paste a calendar's private .ics link in Settings → Island, and the island counts down from 15 minutes before each event.
+- **Focus timer**: 25 minutes of focus, then a 5 minute break, over and over (15 after every fourth), counted in the island.
 - **Timer and sleep timer**: a timer that counts down in the island, and a sleep timer that fades the music out and pauses it after 15–90 minutes or at the end of the song.
 - **Updates**: on Windows, new versions download in the background and install when you quit Halo. On Mac, Halo tells you when a new version is out.
 - **Spotlight backgrounds**: album cover, desktop picture, your own picture, or pitch black.

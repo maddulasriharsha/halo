@@ -146,7 +146,9 @@
   #pill.alerting .live { opacity: 1; transition-delay: .12s; }
   .live .ic { width: 20px; height: 20px; flex: none; display: grid; place-items: center; }
   .live .ic svg { width: 18px; height: 18px; fill: var(--lc, #fff); }
-  .live .tx { font-size: 13px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .live .tx { font-size: 13px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; flex: 0 1 auto; }
+  .live .val { flex: none; }
+  .live .lb { min-width: 40px; }
   .live .lb { flex: 1; height: 5px; border-radius: 3px; background: rgba(255,255,255,.18); overflow: hidden; }
   .live .lb b { display: block; height: 100%; background: var(--lc, #fff); border-radius: 3px; transition: width .15s; }
   .live .lb:empty, .live .lb.none { display: none; }
@@ -158,6 +160,70 @@
   /* timer / sleep timer countdown in the small island */
   .tmr { font-size: 11.5px; font-weight: 600; font-variant-numeric: tabular-nums; opacity: .85; display: flex; gap: 8px; margin-left: auto; margin-right: 8px; }
   .tmr:empty { display: none; }
+  .tmr { max-width: 150px; overflow: hidden; white-space: nowrap; }
+  /* camera / microphone in use: a green or orange dot, like on a phone */
+  .dots { display: flex; gap: 4px; margin-right: 6px; }
+  .dots i { width: 7px; height: 7px; border-radius: 50%; display: none; }
+  .dots i.cam { background: #30d158; box-shadow: 0 0 6px #30d158; }
+  .dots i.mic { background: #ff9f0a; box-shadow: 0 0 6px #ff9f0a; }
+  .dots i.on { display: block; animation: dotin .4s cubic-bezier(.3,1.6,.5,1); }
+  @keyframes dotin { from { transform: scale(0); } }
+  /* a picture in an alert (screenshot, copied image) */
+  .live img { height: 28px; max-width: 52px; border-radius: 6px; object-fit: cover; flex: none; box-shadow: 0 0 0 1px rgba(255,255,255,.2); }
+  .live img:not([src]), .live img[src=""] { display: none; }
+  #pill.alerting.clicky { cursor: pointer; }
+  #pill.alerting.wide { width: 360px; }
+
+  /* file shelf: files dropped on the island, in the open player */
+  .shelf { display: none; gap: 6px; margin-top: 8px; overflow-x: auto; scrollbar-width: none; }
+  .shelf::-webkit-scrollbar { display: none; }
+  #pill.hasShelf .shelf { display: flex; }
+  #pill.full.hasShelf:not(.viewing) { height: 258px; }
+  body.notch #pill.full.hasShelf:not(.viewing) { height: calc(258px + var(--nh)); }
+  .sf { display: flex; align-items: center; gap: 6px; padding: 4px 6px 4px 5px; border-radius: 9px; background: rgba(255,255,255,.1); font-size: 11px; max-width: 130px; flex: none; cursor: grab; }
+  .sf:hover { background: rgba(255,255,255,.2); }
+  .sf img { width: 18px; height: 18px; flex: none; }
+  .sf span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .sf.gone { opacity: .4; }
+  .sf b { opacity: 0; font-weight: 400; cursor: pointer; padding: 0 2px; }
+  .sf:hover b { opacity: .7; }
+  .shelf .clr { font-size: 11px; opacity: .5; align-self: center; cursor: pointer; flex: none; padding: 0 4px; }
+  .shelf .clr:hover { opacity: 1; }
+  /* while files are dragged over it */
+  .drop { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; gap: 8px; font-size: 13px; font-weight: 600; opacity: 0; pointer-events: none; transition: opacity .15s;
+    border-radius: inherit; box-shadow: inset 0 0 0 2px var(--accent); }
+  .drop svg { width: 18px; height: 18px; fill: var(--accent); }
+  #pill.dropping { width: 300px !important; height: 52px !important; border-radius: 26px; opacity: 1 !important; }
+  #pill.dropping > *:not(.drop) { opacity: 0 !important; }
+  #pill.dropping .drop { opacity: 1; }
+
+  /* ---------- shapes (Settings → Island → Shape) ---------- */
+  /* bubble: a round album cover with the song's progress around it */
+  body.st-bubble #pill.compact-mode:not(.alerting):not(.dropping) { width: 52px; height: 52px; border-radius: 50%; }
+  body.st-bubble #pill.compact-mode .compact { padding: 0; justify-content: center; }
+  body.st-bubble .compact .tmr, body.st-bubble .compact .bars { display: none; }
+  body.st-bubble .compact .disc { width: 42px; height: 42px; }
+  body.st-bubble .compact::after { content: ''; position: absolute; inset: 2px; border-radius: 50%; pointer-events: none;
+    background: conic-gradient(var(--accent) calc(var(--prog, 0) * 1turn), rgba(255,255,255,.14) 0);
+    -webkit-mask: radial-gradient(circle, transparent 22px, #000 22.5px); }
+  body.st-bubble .compact .dots { position: absolute; top: 2px; right: 0; }
+  /* line: only a thin line that glows with the beat; it opens like the pill */
+  body.st-line #pill.compact-mode:not(.alerting):not(.dropping) { width: 210px; height: 16px; background: transparent !important; box-shadow: none !important; }
+  body.st-line #pill.compact-mode:not(.alerting):not(.dropping) #glass, body.st-line #pill.compact-mode:not(.alerting):not(.dropping) #glasstint { display: none !important; }
+  body.st-line .compact > * { display: none; }
+  body.st-line .compact::after { content: ''; position: absolute; left: 12px; right: 12px; top: 5px; height: 4px; border-radius: 2px; background: var(--accent);
+    box-shadow: 0 0 calc(4px + var(--lv, 0) * 18px) var(--accent), 0 0 2px var(--accent); opacity: calc(.5 + var(--lv, 0) * .5); transform: scaleX(calc(.6 + var(--lv, 0) * .4)); transition: transform .08s, opacity .08s; }
+  body.st-line #pill:not(.compact-mode) .compact::after, body.st-line #pill.alerting .compact::after { opacity: 0; }
+  /* tab: on the right edge of the screen; opens to the left */
+  body.st-tab #pill { left: auto; right: 0; transform: none; }
+  body.st-tab #pill:not(.compact-mode), body.st-tab #pill.alerting, body.st-tab #pill.dropping { right: 8px; }
+  body.st-tab #pill.compact-mode:not(.alerting):not(.dropping) { width: 44px; height: 112px; border-radius: 22px 0 0 22px; }
+  body.st-tab .compact { flex-direction: column; padding: 12px 0; justify-content: space-between; }
+  body.st-tab .compact .tmr { display: none; }
+  body.st-tab .compact .bars { margin: 0; }
+  body.st-tab .compact .dots { flex-direction: column; margin: 0; }
+  /* dock: at the bottom of the screen, above the taskbar; opens upwards */
+  body.st-dock #pill { top: auto; bottom: 6px; }
 </style>
 </head>
 <body>
@@ -166,9 +232,11 @@
   <div class="compact">
     <div class="disc" id="disc"></div>
     <span class="tmr" id="tmr"></span>
+    <span class="dots"><i class="cam" id="dotCam"></i><i class="mic" id="dotMic"></i></span>
     <div class="bars" id="bars"><i></i><i></i><i></i><i></i></div>
   </div>
-  <div class="live" id="live"><div class="ic" id="liveIc"></div><div class="tx" id="liveTx"></div><div class="lb" id="liveBar"><b></b></div><div class="val" id="liveVal"></div></div>
+  <div class="drop"><svg viewBox="0 0 24 24"><path d="M5 20h14v-2H5zm7-3 6-6h-4V4h-4v7H6z"/></svg>Drop to keep it on the island</div>
+  <div class="live" id="live"><div class="ic" id="liveIc"></div><img id="liveImg" alt=""><div class="tx" id="liveTx"></div><div class="lb" id="liveBar"><b></b></div><div class="val" id="liveVal"></div></div>
 
   <div class="expand">
     <div class="row">
@@ -195,6 +263,7 @@
     </div>
     <div class="prog"><span id="cur">0:00</span><div class="track" id="seek"><div class="rail"><b id="fill"></b></div><i class="knob"></i><span class="tip" id="tip"></span></div><span id="dur">0:00</span></div>
     <div class="line" id="line2"></div>
+    <div class="shelf" id="shelf"></div>
     <div class="dock">
       <div class="favs" id="favs"></div>
       <div class="chip vbtn" id="viewsBtn" title="All views"><svg viewBox="0 0 24 24"><path d="M4 4h7v7H4zm9 0h7v7h-7zM4 13h7v7H4zm9 0h7v7h-7z"/></svg>Views</div>
@@ -217,6 +286,7 @@ const $ = (id) => document.getElementById(id);
 const pill = $('pill');
 const PLAY = '<svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>';
 const PAUSE = '<svg viewBox="0 0 24 24"><path d="M6 5h4v14H6zm8 0h4v14h-4z"/></svg>';
+let acts = {}; // downloads, camera, calendar… happening now (from the main app)
 let mode = 'compact', hover = false, peekUntil = 0, lastKey = null, leaveTimer = null;
 
 // The expanded view also shows the lyric line, inserted under the title row.
@@ -252,7 +322,7 @@ pill.addEventListener('mouseleave', () => { if (!drag && !scrub) leave(); });
 // Drag the island anywhere (a short press is still a click).
 let drag = null, justDragged = false;
 pill.addEventListener('pointerdown', (e) => {
-  if (e.button !== 0 || e.target.closest('[data-cmd],[data-stage],[data-settings],#seek,.dock,.views')) return;
+  if (e.button !== 0 || e.target.closest('[data-cmd],[data-stage],[data-settings],#seek,.dock,.views,.shelf') || pill.classList.contains('alerting')) return;
   drag = { x: e.screenX, y: e.screenY, moved: false };
   pill.setPointerCapture(e.pointerId);
   window.halo.islandDrag('start');
@@ -272,6 +342,10 @@ pill.addEventListener('pointerup', () => {
 });
 pill.addEventListener('click', (e) => {
   if (justDragged) { justDragged = false; return; }
+  if (pill.classList.contains('alerting')) { if (alertAction) { alertAction(); endAlert(); } return; }
+  const sf = e.target.closest('.sf'), clr = e.target.closest('.clr');
+  if (clr) { window.halo.shelf('clear'); return; }
+  if (sf) { if (e.target.closest('b')) window.halo.shelf('remove', sf.dataset.p); else window.halo.shelf('open', sf.dataset.p); return; }
   const cmd = e.target.closest('[data-cmd]'), stage = e.target.closest('[data-stage]'), pin = e.target.closest('[data-pin]');
   if (cmd) { window.halo.cmd(cmd.dataset.cmd); return; }
   if (pin) { togglePin(pin.dataset.pin); return; }
@@ -279,7 +353,7 @@ pill.addEventListener('click', (e) => {
   if (e.target.closest('[data-settings]')) { pill.classList.remove('viewing'); window.halo.openSettings(); return; }
   if (e.target.closest('#viewsBtn')) { pill.classList.add('viewing'); return; }
   if (e.target.closest('#vclose')) { pill.classList.remove('viewing'); return; }
-  if (e.target.closest('.prog,.dock,.views')) return; // near the seek bar or the buttons: never flips the island's size
+  if (e.target.closest('.prog,.dock,.views,.shelf')) return; // near the seek bar or the buttons: never flips the island's size
   setMode(mode === 'compact' ? 'expanded' : mode === 'full' ? 'expanded' : 'full');
 });
 
@@ -358,8 +432,8 @@ let pausedAt = 0, wasPlaying = false;
 function updateVis() {
   const s = H.s, t = s.track, tm = s.timers || {}, now = Date.now();
   const show = (s.settings && s.settings.islandShow) || 'loaded';
-  const timers = islandTimerOn() && (tm.timerEnd > now || tm.sleepEnd > now || !!tm.sleepSong);
-  const busy = hover || mode !== 'compact' || !!drag || !!scrub || pill.classList.contains('alerting') || pill.classList.contains('peek');
+  const timers = (islandTimerOn() && (tm.timerEnd > now || tm.sleepEnd > now || !!tm.sleepSong || !!tm.focus)) || !!(acts.dl || acts.cam || acts.mic || acts.meet);
+  const busy = hover || mode !== 'compact' || !!drag || !!scrub || pill.classList.contains('alerting') || pill.classList.contains('peek') || pill.classList.contains('dropping');
   const music = show === 'alerts' ? false : show === 'playing' ? !!t && (s.playing || now - pausedAt < 5000) : !!t;
   pill.classList.toggle('hidden', !(music || timers || busy));
 }
@@ -367,6 +441,7 @@ function updateVis() {
 // MacBook notch (the main app says whether the screen has one and how tall the menu bar is)
 function setShape(sh) {
   document.body.classList.toggle('notch', !!(sh && sh.notch));
+  for (const st of ['bubble', 'line', 'tab', 'dock']) document.body.classList.toggle('st-' + st, !!(sh && sh.style === st));
   if (sh && sh.height) document.body.style.setProperty('--nh', sh.height + 'px');
 }
 if (window.halo.islandShape) { window.halo.islandShape().then(setShape); window.halo.onIslandShape(setShape); }
@@ -407,10 +482,26 @@ const ICONS = {
   timer: '<svg viewBox="0 0 24 24"><path d="M9 2h6v2H9zm3 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16zm1 8.6V9h-2v6.4l4 2.3 1-1.7z"/></svg>',
   bolt: '<svg viewBox="0 0 24 24"><path d="M13 2 4 14h6l-1 8 9-12h-6z"/></svg>',
   batt: '<svg viewBox="0 0 24 24"><path d="M3 8h15v8H3zm-1-2a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h17a1 1 0 0 0 1-1V7a1 1 0 0 0-1-1zm20 4v4h1v-4z"/></svg>',
+  down: '<svg viewBox="0 0 24 24"><path d="M5 20h14v-2H5zm7-3 6-6h-4V4h-4v7H6z"/></svg>',
+  shot: '<svg viewBox="0 0 24 24"><path d="M4 4h5V2H2v7h2zm11-2v2h5v5h2V2zM4 15H2v7h7v-2H4zm16 5h-5v2h7v-7h-2z"/></svg>',
+  copy: '<svg viewBox="0 0 24 24"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2zm0 16H8V7h11z"/></svg>',
+  cam: '<svg viewBox="0 0 24 24"><path d="M17 10.5V7a1 1 0 0 0-1-1H4a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-3.5l4 4v-11z"/></svg>',
+  mic: '<svg viewBox="0 0 24 24"><path d="M12 14a3 3 0 0 0 3-3V5a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.9V21h2v-3.1a7 7 0 0 0 6-6.9z"/></svg>',
+  head: '<svg viewBox="0 0 24 24"><path d="M12 3a9 9 0 0 0-9 9v7a2 2 0 0 0 2 2h2v-8H5v-1a7 7 0 0 1 14 0v1h-2v8h2a2 2 0 0 0 2-2v-7a9 9 0 0 0-9-9z"/></svg>',
+  spk: '<svg viewBox="0 0 24 24"><path d="M17 2H7a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V4a2 2 0 0 0-2-2zm-5 2a2 2 0 1 1 0 4 2 2 0 0 1 0-4zm0 16a4 4 0 1 1 0-8 4 4 0 0 1 0 8z"/></svg>',
+  cal: '<svg viewBox="0 0 24 24"><path d="M19 4h-1V2h-2v2H8V2H6v2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2zm0 16H5V9h14zM7 11h5v5H7z"/></svg>',
+  focus: '<svg viewBox="0 0 24 24"><path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm0 18a8 8 0 1 1 0-16 8 8 0 0 1 0 16zm0-13a5 5 0 1 0 0 10 5 5 0 0 0 0-10z"/></svg>',
+  cup: '<svg viewBox="0 0 24 24"><path d="M18 8h-1V4H3v10a4 4 0 0 0 4 4h6a4 4 0 0 0 4-4v-1h1a2.5 2.5 0 0 0 0-5zm0 3h-1V10h1a.5.5 0 0 1 0 1zM2 20h16v2H2z"/></svg>',
+  wifi: '<svg viewBox="0 0 24 24"><path d="M12 18.5a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3zM2 8.8l1.5 1.5a12 12 0 0 1 17 0L22 8.8a14 14 0 0 0-20 0zm4 4 1.5 1.5a6 6 0 0 1 9 0l1.5-1.5a8 8 0 0 0-12 0z"/></svg>',
+  wifi0: '<svg viewBox="0 0 24 24"><path d="M12 18.5a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3zM3.3 2 2 3.3l3.1 3.1A14 14 0 0 0 2 8.8l1.5 1.5a12 12 0 0 1 3.2-2.3L8.4 9.7a8 8 0 0 0-2.4 3.1l1.5 1.5a6 6 0 0 1 2.6-2.8L20.7 22 22 20.7z"/></svg>',
+  shelf: '<svg viewBox="0 0 24 24"><path d="M20 6h-8l-2-2H4a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2z"/></svg>',
 };
-let alertTimer = null;
-function showAlert({ icon, text, bar = null, val = '', color = '#fff', ms = 1600, ding = false }) {
+let alertTimer = null, alertAction = null;
+function endAlert() { clearTimeout(alertTimer); pill.classList.remove('alerting', 'ding', 'clicky', 'wide'); alertAction = null; H.emit(); }
+function showAlert({ icon, text, bar = null, val = '', color = '#fff', ms = 1600, ding = false, img = '', click = null, wide = false }) {
   $('liveIc').innerHTML = ICONS[icon] || '';
+  $('liveImg').src = img || ''; if (!img) $('liveImg').removeAttribute('src');
+  alertAction = click; pill.classList.toggle('clicky', !!click); pill.classList.toggle('wide', wide);
   $('liveTx').textContent = text;
   $('liveBar').classList.toggle('none', bar === null);
   if (bar !== null) $('liveBar').firstChild.style.width = Math.round(bar * 100) + '%';
@@ -418,14 +509,62 @@ function showAlert({ icon, text, bar = null, val = '', color = '#fff', ms = 1600
   pill.style.setProperty('--lc', color);
   pill.classList.remove('hidden'); pill.classList.add('alerting'); pill.classList.toggle('ding', ding);
   clearTimeout(alertTimer);
-  alertTimer = setTimeout(() => { pill.classList.remove('alerting', 'ding'); H.emit(); }, ms);
+  alertTimer = setTimeout(endAlert, ms);
 }
 const setting = (k) => H.s.settings && H.s.settings[k] !== false;
 const islandTimerOn = () => setting('islandTimer');
 if (window.halo.onIslandEvent) window.halo.onIslandEvent((e) => {
   if (e.kind === 'volume' && setting('volumeHud')) showAlert({ icon: e.mute || e.v === 0 ? 'mute' : 'vol', text: e.mute ? 'Muted' : 'Volume', bar: e.mute ? 0 : e.v / 100, val: e.mute ? '' : String(e.v) });
   if (e.kind === 'timer-done') showAlert({ icon: 'timer', text: `Timer done · ${e.mins} min`, color: H.accent(), ms: 7000, ding: true });
+  if (e.kind === 'acts') { acts = e.acts || {}; updateVis(); }
+  if (e.kind === 'shelf') renderShelf(e.items || []);
+  if (e.kind === 'download') showAlert({ icon: 'down', text: 'Downloaded · ' + e.name, val: fmtSize(e.size), color: '#0a84ff', ms: 4500, wide: true, click: () => window.halo.shelf('show', e.path) });
+  if (e.kind === 'shot') showAlert({ icon: 'shot', text: 'Screenshot saved', img: e.thumb, color: '#fff', ms: 4000, click: () => window.halo.shelf('open', e.path) });
+  if (e.kind === 'copy') showAlert({ icon: 'copy', text: e.text ? 'Copied · ' + e.text : 'Copied a picture', img: e.image || '', ms: 1800, wide: !!e.text });
+  if (e.kind === 'cam') showAlert({ icon: 'cam', text: 'Camera on · ' + e.app, color: '#30d158', ms: 2600 });
+  if (e.kind === 'mic') showAlert({ icon: 'mic', text: 'Microphone on · ' + e.app, color: '#ff9f0a', ms: 2600 });
+  if (e.kind === 'device') showAlert({ icon: e.head ? 'head' : 'spk', text: (e.head ? 'Connected · ' : 'Sound · ') + e.name, bar: e.battery != null ? e.battery / 100 : null, val: e.battery != null ? e.battery + '%' : '', color: e.battery != null && e.battery <= 20 ? '#ff453a' : '#fff', ms: 3200, wide: true });
+  if (e.kind === 'meet') showAlert({ icon: 'cal', text: e.now ? 'Starting now · ' + e.title : `In ${Math.max(1, Math.round((e.start - Date.now()) / 60000))} min · ${e.title}`, color: '#ff375f', ms: e.now ? 8000 : 5000, ding: !!e.now, wide: true });
+  if (e.kind === 'focus') showAlert({ icon: e.phase === 'break' ? 'cup' : 'focus', text: e.phase === 'break' ? `Break · ${e.mins} min` : `Focus · round ${e.round}`, color: e.phase === 'break' ? '#30d158' : '#bf5af2', ms: 6000, ding: true });
 });
+const fmtSize = (b) => !b ? '' : b < 1048576 ? Math.max(1, Math.round(b / 1024)) + ' KB' : b < 1073741824 ? (b / 1048576).toFixed(b < 10485760 ? 1 : 0) + ' MB' : (b / 1073741824).toFixed(1) + ' GB';
+// network: lost and back
+addEventListener('offline', () => { if (setting('actNetwork')) showAlert({ icon: 'wifi0', text: 'No internet', color: '#ff453a', ms: 3000 }); });
+addEventListener('online', () => { if (setting('actNetwork')) showAlert({ icon: 'wifi', text: 'Back online', color: '#30d158', ms: 2200 }); });
+
+// ---- file shelf ----
+function renderShelf(items) {
+  const el = $('shelf');
+  pill.classList.toggle('hasShelf', items.length > 0);
+  el.innerHTML = items.map(f => `<div class="sf${f.ok ? '' : ' gone'}" draggable="true" data-p="${f.path.replace(/"/g, '&quot;')}" title="${f.name.replace(/"/g, '&quot;')} · click to open, drag it out to use it">${f.icon ? `<img src="${f.icon}">` : ''}<span>${f.name.replace(/</g, '&lt;')}</span><b title="Remove">✕</b></div>`).join('')
+    + (items.length > 1 ? '<span class="clr" title="Remove all">Clear</span>' : '');
+  shelfN = items.length;
+}
+let shelfN = 0;
+$('shelf').addEventListener('dragstart', (e) => { const sf = e.target.closest('.sf'); if (!sf) return; e.preventDefault(); window.halo.shelf('drag', sf.dataset.p); });
+const hasFiles = (e) => [...(e.dataTransfer && e.dataTransfer.types || [])].includes('Files');
+let dropT = null;
+document.addEventListener('dragover', (e) => {
+  if (!hasFiles(e) || !setting('shelf')) return;
+  e.preventDefault(); e.dataTransfer.dropEffect = 'copy';
+  pill.classList.add('dropping'); pill.classList.remove('hidden'); window.halo.islandMouse(true);
+  clearTimeout(dropT); dropT = setTimeout(() => { pill.classList.remove('dropping'); if (!hover) window.halo.islandMouse(false); updateVis(); }, 300);
+});
+document.addEventListener('drop', (e) => {
+  e.preventDefault(); clearTimeout(dropT); pill.classList.remove('dropping');
+  if (!hasFiles(e) || !setting('shelf')) return;
+  const n = e.dataTransfer.files.length;
+  window.halo.shelfAdd(e.dataTransfer.files);
+  showAlert({ icon: 'shelf', text: n === 1 ? 'Kept · ' + e.dataTransfer.files[0].name : `Kept ${n} files`, color: H.accent(), ms: 2200, wide: true });
+  if (!hover) setTimeout(() => window.halo.islandMouse(false), 100);
+});
+window.halo.shelf('get');
+// where the small island is, so files dragged over it can be caught
+let rectSig = '';
+setInterval(() => {
+  const r = pill.getBoundingClientRect(), sig = [r.x, r.y, r.width, r.height].map(Math.round).join();
+  if (sig !== rectSig) { rectSig = sig; window.halo.islandRect({ x: Math.round(r.x), y: Math.round(r.y), w: Math.round(r.width), h: Math.round(r.height) }); }
+}, 600);
 // battery: plugged in / unplugged, low, full (laptops only; a desktop PC never sends these)
 if (navigator.getBattery) navigator.getBattery().then((b) => {
   let lowShown = false;
@@ -448,6 +587,10 @@ setInterval(() => {
   if (islandTimerOn() && tm.timerEnd > now) parts.push('⏱ ' + fmtLeft(tm.timerEnd - now));
   if (islandTimerOn() && tm.sleepEnd > now) parts.push('☾ ' + Math.ceil((tm.sleepEnd - now) / 60000) + 'm');
   if (islandTimerOn() && tm.sleepSong) parts.push('☾ song');
+  if (islandTimerOn() && tm.focus && tm.focus.end > now) parts.push((tm.focus.phase === 'break' ? '☕ ' : '◎ ') + fmtLeft(tm.focus.end - now));
+  if (acts.meet) parts.push('▣ ' + (acts.meet.start <= now ? 'now' : Math.ceil((acts.meet.start - now) / 60000) + 'm'));
+  if (acts.dl) parts.push('↓ ' + (fmtSize(acts.dl.size) || '…') + (acts.dl.n > 1 ? ' ·' + acts.dl.n : ''));
+  $('dotCam').classList.toggle('on', !!acts.cam); $('dotMic').classList.toggle('on', !!acts.mic && !acts.cam);
   const txt = parts.join('  ');
   if ($('tmr').textContent !== txt) $('tmr').textContent = txt;
   updateVis();
@@ -499,6 +642,7 @@ function composeLock(t, layout = 'win') {
   });
 }
 
+let lvSum = 0, lvS = 0;
 let renderedLine = -2, renderedFor = null, note = '', noteUntil = 0, offKey = null, lastOff = 0;
 function renderLine(el, idx) {
   const L = H.lines();
@@ -534,6 +678,7 @@ function frame() {
     if (holdUntil && Date.now() < holdUntil && Math.abs(p - holdPct) > 0.015) p = holdPct; // until the player catches up with the seek
     else holdUntil = 0;
     setFill(p);
+    pill.style.setProperty('--prog', Math.min(1, Math.max(0, p)).toFixed(4));
   }
 
   // little equaliser
@@ -542,7 +687,10 @@ function frame() {
     const real = H.bins && H._beatOn ? H.bins[[2, 6, 14, 30][i]] / 255 : null; // real levels when beat detection is on
     const h = !H.s.playing ? 4 : real != null ? 3 + real * 11 : 4 + Math.abs(Math.sin(now * (3 + i * 1.7) + i)) * 10;
     b.style.height = h + 'px';
+    if (bars.id === 'bars') lvSum += (h - 3) / 11;
   });
+  if (document.body.classList.contains('st-line')) { lvS += ((H.s.playing ? lvSum / 4 : 0) - lvS) * .35; pill.style.setProperty('--lv', lvS.toFixed(3)); }
+  lvSum = 0;
   drawGlass();
   requestAnimationFrame(frame);
 }

@@ -22,7 +22,9 @@ const defaults = { island: true, idleLock: true, idleSeconds: 120, color: 'album
   lyricUnsung: 'dim', lyricGlow: false, panelDesk: false, panelViews: false, panelItems: ['shuffle', 'timer', 'output', 'share'], edgeLight: 'off', edgeColor: 'lyric', lineAnim: 'bounce', tourSeen: false, tips: true, tipNext: 0, tipAt: 0, glassHover: false, escAction: 'twice',
   controlBar: 'hover', lyricsExtra: 'off', translateTo: 'en', shareFormat: 'story', shareCopy: true,
   widget: false, widgetTop: false, widgetPos: null, volumeHud: true, batteryAlert: true, islandTimer: true,
-  sleepFade: true, sleepMinutes: 30, autoUpdate: IS_MAC ? 'notify' : 'auto' };
+  sleepFade: true, sleepMinutes: 30,
+  islandStyle: 'pill', tabY: null, dockX: null, actDownloads: true, actShots: true, actClipboard: false, actCamMic: true, actDevices: true, actNetwork: true,
+  calUrl: '', shelf: true, shelfFiles: [], focusMins: 25, breakMins: 5, autoUpdate: IS_MAC ? 'notify' : 'auto' };
 if (IS_MAC) Object.assign(defaults, { beat: false, lockCover: false, lockWallpaper: true, notchIsland: true, idleLock: false, lockWidget: true, lockStyle: 'card', lockStrip: false });
 let settings = { ...defaults };
 function loadSettings() {
@@ -134,6 +136,7 @@ function handleState(s) {
     return;
   }
   if (s.type === 'vol') { onVolume(s); return; }
+  if (s.type === 'dev') { if (acts) acts.onDevice(s); return; }
   if (s.type === 'lockimg') { console.log('[lock screen]', s.ok ? 'set' : 'failed', s.error || ''); return; }
   if (s.type !== 'state' || !s.title) return;
   const meta = cleanMeta(s);
@@ -194,7 +197,7 @@ function clockEstimate(s, fresh) {
 }
 
 function payload() {
-  return { track, playing, basePos, baseAt, lyrics: viewLyrics(), settings, timers: { timerEnd, timerMins, sleepEnd, sleepSong: !!sleepSong }, update: updateInfo, volume };
+  return { track, playing, basePos, baseAt, lyrics: viewLyrics(), settings, timers: { timerEnd, timerMins, sleepEnd, sleepSong: !!sleepSong, focus }, update: updateInfo, volume };
 }
 
 // ---------- volume, timer, sleep timer ----------
@@ -239,6 +242,65 @@ async function sleepNow() {
 }
 ipcMain.on('timer', (_, m) => startTimer(+m || 0));
 ipcMain.on('sleep', (_, v) => startSleep(v === 'song' ? 'song' : +v || 0));
+
+// ---------- focus timer: work for 25 minutes, then a 5 minute break (15 after every fourth), over and over ----------
+let focus = null, focusHandle = null;
+function startFocus(on) {
+  clearTimeout(focusHandle); focus = null;
+  if (on) focusPhase('focus', 1);
+  pushAll(); buildMenu();
+}
+function focusPhase(phase, round) {
+  const mins = phase === 'focus' ? +settings.focusMins || 25 : round % 4 === 0 ? 15 : +settings.breakMins || 5;
+  focus = { phase, round, mins, end: Date.now() + mins * 60000 };
+  focusHandle = setTimeout(() => {
+    const next = phase === 'focus' ? 'break' : 'focus', r = phase === 'focus' ? round : round + 1;
+    focusPhase(next, r); pushAll(); buildMenu();
+    islandEvent({ kind: 'focus', phase: next, mins: focus.mins, round: r });
+    if (Notification.isSupported()) new Notification({ title: next === 'break' ? 'Time for a break' : 'Back to focus', body: next === 'break' ? `Take ${focus.mins} minutes.` : `Round ${r}: ${focus.mins} minutes.` }).show();
+  }, mins * 60000);
+}
+ipcMain.on('focus', (_, v) => startFocus(!!v));
+
+// ---------- file shelf: drop files on the island to keep them handy, drag them out again later ----------
+const shelfIcons = new Map();
+async function shelfItems() {
+  return Promise.all((settings.shelfFiles || []).map(async (p) => {
+    let icon = shelfIcons.get(p);
+    if (!icon) { try { icon = await app.getFileIcon(p, { size: 'normal' }); shelfIcons.set(p, icon); } catch { } }
+    return { path: p, name: path.basename(p), icon: icon && !icon.isEmpty() ? icon.toDataURL() : '', ok: fs.existsSync(p) };
+  }));
+}
+async function pushShelf() { islandEvent({ kind: 'shelf', items: settings.shelf === false ? [] : await shelfItems() }); }
+ipcMain.on('shelf', async (e, a, x) => {
+  if (a === 'open' || a === 'show') { const p = String(x || ''); if (p && fs.existsSync(p)) a === 'open' ? shell.openPath(p) : shell.showItemInFolder(p); return; }
+  if (a === 'get') return pushShelf();
+  if (a === 'drag') {
+    const p = String(x || ''); if (!fs.existsSync(p)) return;
+    let icon = shelfIcons.get(p); if (!icon || icon.isEmpty()) icon = nativeImage.createFromPath(path.join(__dirname, 'build', 'icon.png')).resize({ width: 32 });
+    try { e.sender.startDrag({ file: p, icon }); } catch { }
+    return;
+  }
+  let f = [...(settings.shelfFiles || [])];
+  if (a === 'add' && Array.isArray(x)) { const add = x.filter(p => typeof p === 'string' && p && fs.existsSync(p)); f = [...f.filter(p => !add.includes(p)), ...add].slice(-12); }
+  if (a === 'remove') f = f.filter(p => p !== x);
+  if (a === 'clear') f = [];
+  settings.shelfFiles = f; saveSettings(); pushShelf();
+});
+// Files dragged from another app can't reach a window that lets the mouse through, so while the pointer
+// is over the small island it stops letting it through (the island lets go again when the pointer leaves).
+let islandRect = null, islandInside = false, catchAt = 0;
+ipcMain.on('island-rect', (_, r) => { if (r && isFinite(r.x)) islandRect = r; });
+function watchDrops() {
+  setInterval(() => {
+    if (!island || island.isDestroyed() || !island.isVisible() || !islandRect || settings.shelf === false) return;
+    const pt = screen.getCursorScreenPoint(), [wx, wy] = island.getPosition(), r = islandRect, m = 6;
+    const over = pt.x >= wx + r.x - m && pt.x <= wx + r.x + r.w + m && pt.y >= wy + r.y - m && pt.y <= wy + r.y + r.h + m;
+    if (over && !islandInside && !catchAt) { catchAt = Date.now(); island.setIgnoreMouseEvents(false); }
+    else if (catchAt && !over && !islandInside && Date.now() - catchAt > 400) { catchAt = 0; island.setIgnoreMouseEvents(true, { forward: true }); }
+    else if (catchAt && islandInside) catchAt = 0;
+  }, 120);
+}
 
 // ---------- desktop widget ----------
 // A small player that stays on the desktop (or on top of everything, in Settings). Same card as the Mac lock-screen player.
@@ -522,9 +584,10 @@ const ISLAND_W = 520, ISLAND_H = IS_MAC ? 330 : 280;
 // taller (about 37 pt instead of 24) on those screens, which is how Halo tells.
 function islandShape() {
   const d = displayById(settings.islandDisplay), menuBar = d.workArea.y - d.bounds.y;
-  const notch = IS_MAC && settings.notchIsland !== false && !settings.islandPos && menuBar >= 32;
-  if (process.env.HALO_FAKE_NOTCH && !settings.islandPos) return { notch: true, height: 37 }; // dev: see the notch look on any PC
-  return { notch, height: notch ? menuBar : 0 };
+  const pill = islandStyle() === 'pill';
+  const notch = pill && IS_MAC && settings.notchIsland !== false && !settings.islandPos && menuBar >= 32;
+  if (pill && process.env.HALO_FAKE_NOTCH && !settings.islandPos) return { notch: true, height: 37, style: 'pill' }; // dev: see the notch look on any PC
+  return { notch, height: notch ? menuBar : 0, style: islandStyle() };
 }
 function sendIslandShape() { if (island && !island.isDestroyed()) island.webContents.send('island-shape', islandShape()); }
 ipcMain.handle('island-shape', () => islandShape());
@@ -534,7 +597,17 @@ function displayById(id) {
 }
 // The island can't be dragged off the screen: the open player (490 x 238, centred in the 520-wide window,
 // 6 px from its top) always stays inside the work area (above the taskbar) of the screen it is on.
-const PILL_X = (ISLAND_W - 490) / 2, PILL_TOP = 6, PILL_H = 238;
+const PILL_X = (ISLAND_W - 490) / 2, PILL_TOP = 6, PILL_H = 262;
+// Island shapes (Settings → Island → Shape): pill (the usual), bubble (a round cover you can put anywhere),
+// line (a thin glowing line at the top), tab (on the right edge of the screen), dock (at the bottom).
+const islandStyle = () => ['bubble', 'line', 'tab', 'dock'].includes(settings.islandStyle) ? settings.islandStyle : 'pill';
+const clamp = (v, a, b) => Math.round(Math.min(Math.max(v, a), b));
+function styledPos(x, y) {
+  const d = displayById(settings.islandDisplay), wa = d.workArea, st = islandStyle();
+  if (st === 'tab') return { x: wa.x + wa.width - ISLAND_W, y: clamp(y ?? wa.y + wa.height * .28, wa.y - PILL_TOP, wa.y + wa.height - PILL_TOP - PILL_H) };
+  if (st === 'dock') return { x: clamp(x ?? wa.x + wa.width / 2 - ISLAND_W / 2, wa.x - PILL_X, wa.x + wa.width - PILL_X - 490), y: wa.y + wa.height - ISLAND_H };
+  return { x: Math.round(d.bounds.x + d.bounds.width / 2 - ISLAND_W / 2), y: d.bounds.y }; // line
+}
 function keepOnScreen(x, y) {
   const wa = screen.getDisplayNearestPoint({ x: Math.round(x + ISLAND_W / 2), y: Math.round(y + PILL_TOP + 18) }).workArea;
   return {
@@ -543,6 +616,10 @@ function keepOnScreen(x, y) {
   };
 }
 function islandPosition() {
+  const st = islandStyle();
+  if (st === 'tab') return styledPos(null, settings.tabY);
+  if (st === 'dock') return styledPos(settings.dockX, null);
+  if (st === 'line') return styledPos();
   const p = settings.islandPos && keepOnScreen(settings.islandPos.x, settings.islandPos.y);
   if (p && screen.getAllDisplays().some(d => p.x + ISLAND_W / 2 >= d.bounds.x && p.x + ISLAND_W / 2 < d.bounds.x + d.bounds.width && p.y >= d.bounds.y && p.y < d.bounds.y + d.bounds.height)) return p;
   const { bounds } = displayById(settings.islandDisplay);
@@ -552,10 +629,14 @@ let dragFrom = null;
 ipcMain.on('island-drag', (_, phase, dx, dy) => {
   if (!island) return;
   if (phase === 'start') { const [x, y] = island.getPosition(); dragFrom = { x, y }; }
-  else if (phase === 'move' && dragFrom) island.setBounds({ ...keepOnScreen(dragFrom.x + Math.round(dx), dragFrom.y + Math.round(dy)), width: ISLAND_W, height: ISLAND_H });
-  else if (phase === 'end') {
-    const [x, y] = island.getPosition(); settings.islandPos = keepOnScreen(x, y);
-    island.setBounds({ ...settings.islandPos, width: ISLAND_W, height: ISLAND_H }); saveSettings(); dragFrom = null; sendIslandShape();
+  else if (phase === 'move' && dragFrom) {
+    const st = islandStyle(), nx = dragFrom.x + Math.round(dx), ny = dragFrom.y + Math.round(dy);
+    if (st === 'line') return;
+    island.setBounds({ ...(st === 'tab' ? styledPos(null, ny) : st === 'dock' ? styledPos(nx, null) : keepOnScreen(nx, ny)), width: ISLAND_W, height: ISLAND_H });
+  } else if (phase === 'end' && dragFrom) {
+    const [x, y] = island.getPosition(), st = islandStyle();
+    if (st === 'tab') settings.tabY = y; else if (st === 'dock') settings.dockX = x; else if (st !== 'line') settings.islandPos = keepOnScreen(x, y);
+    island.setBounds({ ...islandPosition(), width: ISLAND_W, height: ISLAND_H }); saveSettings(); dragFrom = null; sendIslandShape();
   }
 });
 
@@ -854,6 +935,10 @@ function buildMenu() {
       ...(timerEnd ? [{ label: `Running: ends at ${new Date(timerEnd).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}`, enabled: false }, { label: 'Cancel timer', click: () => startTimer(0) }, { type: 'separator' }] : []),
       ...[1, 5, 10, 15, 25, 45, 60].map(m => ({ label: `${m} min`, click: () => startTimer(m) })),
     ] },
+    { label: 'Focus timer', submenu: [
+      ...(focus ? [{ label: `${focus.phase === 'focus' ? 'Focusing' : 'On a break'}: until ${new Date(focus.end).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}`, enabled: false }, { label: 'Stop focus timer', click: () => startFocus(false) }]
+        : [{ label: `Start (${settings.focusMins || 25} min focus, ${settings.breakMins || 5} min break)`, click: () => startFocus(true) }]),
+    ] },
     { label: 'Sleep timer', submenu: [
       ...(sleepEnd || sleepSong ? [{ label: sleepSong ? 'Pauses after this song' : `Pauses at ${new Date(sleepEnd).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}`, enabled: false }, { label: 'Cancel sleep timer', click: () => startSleep(0) }, { type: 'separator' }] : []),
       ...[15, 30, 45, 60, 90].map(m => ({ label: `${m} min`, click: () => startSleep(m) })),
@@ -899,7 +984,10 @@ function applySetting(k, v) {
   if (k === 'notchIsland') sendIslandShape();
   if (k === 'island') v ? island.showInactive() : island.hide();
   if (k === 'islandDisplay') { settings.islandPos = null; island.setBounds({ ...islandPosition(), width: ISLAND_W, height: ISLAND_H }); sendIslandShape(); }
-  if (k === 'resetIsland') { delete settings.resetIsland; settings.islandPos = null; island.setBounds({ ...islandPosition(), width: ISLAND_W, height: ISLAND_H }); sendIslandShape(); }
+  if (k === 'islandStyle') { island.setBounds({ ...islandPosition(), width: ISLAND_W, height: ISLAND_H }); setTimeout(sendIslandShape, 50); }
+  if (k === 'shelf' || k === 'shelfClear') { if (k === 'shelfClear') { delete settings.shelfClear; settings.shelfFiles = []; } setTimeout(pushShelf, 50); }
+  if (k === 'calUrl' && acts) setTimeout(() => acts.reloadCalendar(), 50);
+  if (k === 'resetIsland') { delete settings.resetIsland; settings.islandPos = null; settings.tabY = null; settings.dockX = null; island.setBounds({ ...islandPosition(), width: ISLAND_W, height: ISLAND_H }); sendIslandShape(); }
   if (k === 'stageDisplay' && stage) { const { bounds } = displayById(v); stage.setFullScreen(false); stage.setBounds(bounds); stage.setFullScreen(true); }
   if (k === 'lockCover') { if (v) { backupLockScreen(); lockKey = null; } else restoreLockScreen(); }
   if (k === 'restoreLock') { delete settings.restoreLock; settings.lockCover = false; restoreLockScreen(); }
@@ -937,7 +1025,7 @@ function openWelcome() {
 }
 ipcMain.on('welcome', (_, a) => { if (a === 'open') return openWelcome(); if (a === 'done' && welcomeWin && !welcomeWin.isDestroyed()) welcomeWin.close(); });
 ipcMain.handle('settings-info', () => ({
-  settings, platform: process.platform, glassAvailable, nativeGlass, version: app.getVersion(), track: track && { key: track.key, title: track.title, artist: track.artist },
+  settings, license: lic && lic.status(), platform: process.platform, glassAvailable, nativeGlass, version: app.getVersion(), track: track && { key: track.key, title: track.title, artist: track.artist },
   displays: screen.getAllDisplays().map((d, i) => ({
     id: String(d.id),
     label: `Screen ${i + 1}  (${d.size.width}×${d.size.height})${d.id === screen.getPrimaryDisplay().id ? ' — main' : ''}`,
@@ -947,7 +1035,7 @@ ipcMain.handle('settings-info', () => ({
 // ---------- ipc ----------
 ipcMain.handle('get-state', () => payload());
 ipcMain.on('cmd', (_, c) => sendCmd(String(c)));
-ipcMain.on('island-mouse', (_, inside) => { if (island) island.setIgnoreMouseEvents(!inside, { forward: true }); });
+ipcMain.on('island-mouse', (_, inside) => { islandInside = !!inside; catchAt = 0; if (island) island.setIgnoreMouseEvents(!inside, { forward: true }); });
 ipcMain.on('open-stage', (_, m) => openStage(m));
 ipcMain.on('close-stage', () => closeStage());
 ipcMain.on('set-mode', (_, m) => { settings.stageMode = m; saveSettings(); if (stage) stage.setAlwaysOnTop(m === 'lock', 'screen-saver'); });
@@ -955,6 +1043,56 @@ ipcMain.on('set-mode', (_, m) => { settings.stageMode = m; saveSettings(); if (s
 app.whenReady().then(() => {
   if (IS_MAC) { if (app.dock) app.dock.hide(); } else app.setAppUserModelId('Halo');
   loadSettings();
+  lic = require('./license').create(app.getPath('userData'), process.env.HALO_USERDATA ? app.getPath('userData') : app.getPath('appData'));
+  const st = process.env.HALO_SHOTS && !process.env.HALO_SHOT_LICENSE ? { ok: true } : lic.status();
+  if (st.ok) startApp(); else openLicense(st.reason);
+});
+
+// ---------- licence ----------
+// Halo is locked until a key is entered. Closing the activation window before that quits Halo.
+let lic = null, licWin = null, started = false, acts = null;
+function openLicense(why = 'none') {
+  if (licWin && !licWin.isDestroyed()) { licWin.show(); licWin.focus(); return; }
+  licWin = new BrowserWindow({ width: 500, height: 470, frame: false, transparent: true, resizable: false, maximizable: false, minimizable: false, alwaysOnTop: true,
+    title: 'Activate Halo', backgroundColor: '#00000000', hasShadow: false, show: false, center: true, icon: trayIcon(), webPreferences: { preload: path.join(__dirname, 'preload.js') } });
+  licWin.loadFile('license.html', { query: { why } });
+  licWin.once('ready-to-show', () => { licWin.show(); licWin.focus(); });
+  // Dev only: HALO_SHOT_LICENSE screenshots the window, a wrong key, then HALO_TEST_KEY being accepted.
+  if (process.env.HALO_SHOT_LICENSE && why !== 'change') licWin.webContents.once('did-finish-load', async () => {
+    const dir = process.env.HALO_SHOTS, wait = (ms) => new Promise(r => setTimeout(r, ms)), w = licWin;
+    const shot = async (n) => fs.writeFileSync(path.join(dir, n + '.png'), (await w.webContents.capturePage()).toPNG());
+    await wait(1200); await shot('lic-1-' + why);
+    await w.webContents.executeJavaScript(`fillKey('ABCD1234EFGH5678'); go()`); await wait(700); await shot('lic-2-wrong');
+    if (process.env.HALO_TEST_KEY) { await w.webContents.executeJavaScript(`fillKey(${JSON.stringify(process.env.HALO_TEST_KEY)}); go()`); await wait(500); await shot('lic-3-ok'); }
+  });
+  licWin.on('closed', () => { licWin = null; if (!started) { if (lic.status().ok) startApp(); else { app.isQuitting = true; app.quit(); } } });
+}
+ipcMain.handle('license', (_, a, k) => {
+  if (a === 'activate') { const r = lic.activate(k); if (r.ok && started) setTimeout(() => broadcast('settings', settings), 50); return r; }
+  if (a === 'status') return lic.status();
+  if (a === 'open') return openLicense('change');
+  if ((a === 'done' || a === 'close') && licWin && !licWin.isDestroyed()) licWin.close();
+});
+// Trial: a reminder in the last week, and lock again once it ends.
+function checkLicense() {
+  const s = lic.status();
+  if (!s.ok) { app.isQuitting = true; app.relaunch(); app.exit(0); return; } // starts again at the activation window
+  if (s.kind === 'trial' && s.daysLeft <= 7) {
+    const today = new Date().toDateString();
+    if (settings.licWarned !== today && Notification.isSupported()) {
+      settings.licWarned = today; saveSettings();
+      const n = new Notification({ title: s.daysLeft <= 1 ? 'Your Halo trial ends today' : `Your Halo trial ends in ${s.daysLeft} days`, body: 'Ask the person who gave you Halo for a licence key. Click to enter one.' });
+      n.on('click', () => openLicense('change')); n.show();
+    }
+  }
+}
+
+function startApp() {
+  if (started) return;
+  started = true;
+  if (!process.env.HALO_SHOTS) { setTimeout(checkLicense, 8000); setInterval(checkLicense, 3600e3); }
+  acts = require('./activities').create({ app, clipboard, nativeImage, isMac: IS_MAC, getSettings: () => settings, emit: islandEvent });
+  watchDrops();
   if (settings.autoStart) setAutoStart(true);
   createIsland();
   if (settings.widget) setTimeout(() => showWidget(true), 1200);
@@ -998,6 +1136,35 @@ app.whenReady().then(() => {
     }
     fs.writeFileSync(path.join(dir, 'state.json'), JSON.stringify({ ...payload(), track: track && { ...track, cover: !!track.cover } }, null, 1));
     fs.writeFileSync(path.join(dir, 'island.png'), (await island.webContents.capturePage()).toPNG());
+    if (process.env.HALO_SHOT_ISLANDS) { // every shape, the activities and the shelf
+      const ishot = async (n) => { island.webContents.invalidate(); await wait(150); fs.writeFileSync(path.join(dir, 'is-' + n + '.png'), (await island.webContents.capturePage()).toPNG()); };
+      const js = (c) => island.webContents.executeJavaScript(c);
+      if (!track) { track = { key: 'Test|Halo', title: 'Test song', artist: 'Halo', dur: 200000, app: 'Spotify', cover: null }; playing = true; basePos = 60000; baseAt = Date.now(); }
+      testFreeze = true; pushAll(); await wait(500);
+      const f1 = path.join(__dirname, 'README.md'), f2 = path.join(__dirname, 'build', 'icon.png');
+      settings.shelfFiles = [f1, f2]; await pushShelf();
+      for (const st of ['pill', 'bubble', 'line', 'tab', 'dock']) {
+        applySetting('islandStyle', st); await wait(900); await ishot(st + '-1');
+        await js("setMode('full')"); await wait(900); await ishot(st + '-2');
+        await js("setMode('compact')"); await wait(700);
+      }
+      applySetting('islandStyle', 'pill'); await wait(800);
+      startFocus(true); islandEvent({ kind: 'acts', acts: { dl: { name: 'big.zip', size: 48e6, n: 1 }, cam: 'Zoom', meet: { title: 'Standup', start: Date.now() + 7 * 60e3 } } }); await wait(1200); await ishot('acts');
+      const evs = [['download', { name: 'Halo-Setup-1.2.0.exe', path: f1, size: 98e6 }], ['shot', { path: f2, thumb: nativeImage.createFromPath(f2).resize({ height: 72 }).toDataURL() }],
+        ['copy', { text: 'and I just keep on singing all night long' }], ['cam', { app: 'Zoom' }], ['device', { name: 'WH-1000XM4', head: true, battery: 70 }],
+        ['meet', { title: 'Design review', start: Date.now() + 9 * 60e3 }], ['focus', { phase: 'break', mins: 5, round: 1 }]];
+      for (const [k, e] of evs) { islandEvent({ kind: k, ...e }); await wait(700); await ishot('ev-' + k); }
+      await js("pill.classList.add('dropping'); pill.classList.remove('hidden')"); await wait(600); await ishot('drop');
+      await js("pill.classList.remove('dropping')"); startFocus(false); islandEvent({ kind: 'acts', acts: {} });
+      if (settingsWin) settingsWin.close();
+      openSettings('island'); await wait(2500);
+      for (const [pg, y] of [['island', 0], ['island', 700], ['island', 1300], ['timers', 0]]) {
+        await settingsWin.webContents.executeJavaScript(`go('${pg}'); document.querySelector('.page[data-page="${pg}"]').scrollTop = ${y}; document.querySelectorAll('main, .main, .content').forEach(e => e.scrollTop = ${y})`); await wait(700);
+        settingsWin.webContents.invalidate(); await wait(200);
+        fs.writeFileSync(path.join(dir, `is-set-${pg}-${y}.png`), (await settingsWin.webContents.capturePage()).toPNG());
+      }
+      app.isQuitting = true; app.quit(); return;
+    }
     await island.webContents.executeJavaScript("setMode('full')"); await wait(900);
     fs.writeFileSync(path.join(dir, 'island-full.png'), (await island.webContents.capturePage()).toPNG());
     const modes = (process.env.HALO_SHOT_MODES || 'karaoke,stars,lens,terminal,word,turntable,sleeve,lock').split(',');
@@ -1247,7 +1414,7 @@ app.whenReady().then(() => {
     if (settingsWin && process.env.HALO_SHOT_SETTINGS) { await settingsWin.webContents.executeJavaScript(`$('q').value='glass'; search()`); await wait(400); fs.writeFileSync(path.join(dir, 'settings-search.png'), (await settingsWin.webContents.capturePage()).toPNG()); }
     app.isQuitting = true; app.quit();
   }, 7000);
-});
+}
 
 // Print page errors to the console while developing.
 if (!app.isPackaged) app.on('web-contents-created', (_, wc) => wc.on('console-message', (e, level, message, line, src) => { if (level >= 2) console.error('[page]', path.basename(wc.getURL()), message, src + ':' + line); }));
