@@ -18,7 +18,8 @@ const settingsFile = () => path.join(app.getPath('userData'), 'settings.json');
 const defaults = { island: true, idleLock: true, idleSeconds: 120, color: 'album', stageMode: 'karaoke', lockCover: true,
   lensStyle: 'focus', glassPanels: true, blobs: true, beat: true, textScale: 1, offsets: {},
   islandDisplay: null, stageDisplay: null, autoStart: false, realGlass: true, globalOffset: 0, flowCard: true, glassSize: 1, lockWallpaper: false, wordBg: 'cover', wordBgFile: null, wordBgVer: 0,
-  islandOpen: 'pause', songPeek: false, glassHover: false, escAction: 'twice',
+  islandOpen: 'pause', islandShow: 'loaded', islandHover: 'peek', islandFavs: ['karaoke', 'lens', 'word'], songPeek: false,
+  lyricUnsung: 'dim', lyricGlow: false, glassHover: false, escAction: 'twice',
   controlBar: 'hover', lyricsExtra: 'off', translateTo: 'en', shareFormat: 'story', shareCopy: true,
   widget: false, widgetTop: false, widgetPos: null, volumeHud: true, batteryAlert: true, islandTimer: true,
   sleepFade: true, sleepMinutes: 30, autoUpdate: IS_MAC ? 'notify' : 'auto' };
@@ -525,8 +526,18 @@ ipcMain.handle('island-shape', () => islandShape());
 function displayById(id) {
   return screen.getAllDisplays().find(d => String(d.id) === String(id)) || screen.getPrimaryDisplay();
 }
+// The island can't be dragged off the screen: the open player (490 x 252, centred in the 520-wide window,
+// 6 px from its top) always stays inside the work area (above the taskbar) of the screen it is on.
+const PILL_X = (ISLAND_W - 490) / 2, PILL_TOP = 6, PILL_H = 252;
+function keepOnScreen(x, y) {
+  const wa = screen.getDisplayNearestPoint({ x: Math.round(x + ISLAND_W / 2), y: Math.round(y + PILL_TOP + 18) }).workArea;
+  return {
+    x: Math.round(Math.min(Math.max(x, wa.x - PILL_X), wa.x + wa.width - PILL_X - 490)),
+    y: Math.round(Math.min(Math.max(y, wa.y - PILL_TOP), wa.y + wa.height - PILL_TOP - PILL_H)),
+  };
+}
 function islandPosition() {
-  const p = settings.islandPos;
+  const p = settings.islandPos && keepOnScreen(settings.islandPos.x, settings.islandPos.y);
   if (p && screen.getAllDisplays().some(d => p.x + ISLAND_W / 2 >= d.bounds.x && p.x + ISLAND_W / 2 < d.bounds.x + d.bounds.width && p.y >= d.bounds.y && p.y < d.bounds.y + d.bounds.height)) return p;
   const { bounds } = displayById(settings.islandDisplay);
   return { x: Math.round(bounds.x + bounds.width / 2 - ISLAND_W / 2), y: bounds.y };
@@ -535,8 +546,11 @@ let dragFrom = null;
 ipcMain.on('island-drag', (_, phase, dx, dy) => {
   if (!island) return;
   if (phase === 'start') { const [x, y] = island.getPosition(); dragFrom = { x, y }; }
-  else if (phase === 'move' && dragFrom) island.setBounds({ x: dragFrom.x + Math.round(dx), y: dragFrom.y + Math.round(dy), width: ISLAND_W, height: ISLAND_H });
-  else if (phase === 'end') { const [x, y] = island.getPosition(); settings.islandPos = { x, y }; saveSettings(); dragFrom = null; sendIslandShape(); }
+  else if (phase === 'move' && dragFrom) island.setBounds({ ...keepOnScreen(dragFrom.x + Math.round(dx), dragFrom.y + Math.round(dy)), width: ISLAND_W, height: ISLAND_H });
+  else if (phase === 'end') {
+    const [x, y] = island.getPosition(); settings.islandPos = keepOnScreen(x, y);
+    island.setBounds({ ...settings.islandPos, width: ISLAND_W, height: ISLAND_H }); saveSettings(); dragFrom = null; sendIslandShape();
+  }
 });
 
 // ---------- Mac: player on the real lock screen ----------
@@ -973,6 +987,45 @@ app.whenReady().then(() => {
       for (const pg of ['timers', 'share', 'widget', 'lyrics', 'system', 'island', 'lock']) {
         settingsWin.show(); settingsWin.focus(); settingsWin.moveTop(); await settingsWin.webContents.executeJavaScript(`go('${pg}')`); await wait(800); await shot(settingsWin, 'set-' + pg);
       }
+    }
+    if (process.env.HALO_SHOT_STEP1) { // island visibility, hover, seek bar, Views grid, clamping, lyric colours
+      const log = (...a) => fs.appendFileSync(path.join(dir, 'step1.log'), a.map(x => typeof x === 'string' ? x : JSON.stringify(x)).join(' ') + '\n');
+      const shot = async (w, name) => { if (!w || w.isDestroyed()) return log('no window for', name); w.webContents.invalidate(); await wait(300); fs.writeFileSync(path.join(dir, name + '.png'), (await w.webContents.capturePage()).toPNG()); };
+      const ij = (js) => island.webContents.executeJavaScript(js);
+      log('track', track && track.title, 'playing', playing);
+      await ij("setMode('full')"); await wait(800); await shot(island, 's1-full');
+      // seek bar hit area: points 8 px above and below the thin rail still land on it
+      log('seek hits', await ij("(() => { const r = $('seek').querySelector('.rail').getBoundingClientRect(), y = r.top + r.height / 2, x = r.left + r.width * .4; return [-8, 0, 8].map(d => !!(document.elementFromPoint(x, y + d) || {}).closest && !!document.elementFromPoint(x, y + d).closest('#seek')); })()"));
+      // scrubbing (no release, so the real song is not moved)
+      await ij("(() => { const r = $('seek').getBoundingClientRect(), y = r.top + r.height / 2; const ev = (t, x) => $('seek').dispatchEvent(new PointerEvent(t, { clientX: x, clientY: y, button: 0, bubbles: true, pointerId: 7 })); ev('pointerdown', r.left + r.width * .3); ev('pointermove', r.left + r.width * .62); $('seek').classList.add('scrub'); })()");
+      await wait(300); await shot(island, 's1-scrub');
+      log('scrub', await ij("({ fill: $('fill').style.width, cur: $('cur').textContent, tip: $('tip').textContent, mode })"));
+      await ij("$('seek').dispatchEvent(new PointerEvent('pointercancel', { bubbles: true, pointerId: 7 }))");
+      // Views grid and pinning
+      await ij("pill.classList.add('viewing')"); await wait(600); await shot(island, 's1-views');
+      await ij("togglePin('stars')"); await wait(600); log('favs after pin', settings.islandFavs);
+      await ij("pill.classList.remove('viewing')"); await wait(500); await shot(island, 's1-full-pinned');
+      // hover opens the full player
+      await ij("setMode('compact')"); applySetting('islandHover', 'full'); applySetting('islandOpen', 'instant'); saveSettings(); await wait(400);
+      await ij("pill.dispatchEvent(new MouseEvent('mouseenter'))"); await wait(700); log('hover full -> mode', await ij('mode'));
+      await ij("hover = false; setMode('compact')"); applySetting('islandHover', 'peek'); saveSettings(); await wait(400);
+      await ij("pill.dispatchEvent(new MouseEvent('mouseenter'))"); await wait(700); log('hover peek -> mode', await ij('mode'));
+      await ij("hover = false; setMode('compact')"); await wait(400);
+      // when to show
+      for (const v of ['loaded', 'playing', 'alerts']) { applySetting('islandShow', v); saveSettings(); await wait(800); log('show', v, 'hidden:', await ij("pill.classList.contains('hidden')"), 'playing', playing); }
+      startTimer(5); await wait(900); log('alerts + timer hidden:', await ij("pill.classList.contains('hidden')")); await shot(island, 's1-alerts-timer'); startTimer(0);
+      await wait(900); log('alerts, no timer, hidden:', await ij("pill.classList.contains('hidden')"));
+      applySetting('islandShow', 'loaded'); saveSettings();
+      // keep on screen
+      const wa = screen.getPrimaryDisplay().workArea;
+      log('workArea', wa, 'off left/bottom ->', keepOnScreen(wa.x - 900, wa.y + wa.height + 400), 'off right/top ->', keepOnScreen(wa.x + wa.width + 500, wa.y - 300), 'inside ->', keepOnScreen(wa.x + 300, wa.y + 200));
+      // lyric colours
+      applySetting('color', '#ffd60a'); applySetting('lyricUnsung', 'tint'); applySetting('lyricGlow', true); saveSettings();
+      openStage('karaoke'); await wait(2500); await shot(stage, 's1-flow-gold');
+      log('stage vars', await stage.webContents.executeJavaScript("({ a: getComputedStyle(document.documentElement).getPropertyValue('--accent'), u: getComputedStyle(document.documentElement).getPropertyValue('--unsung'), glow: document.documentElement.classList.contains('lglow') })"));
+      await ij("setMode('full')"); await wait(800); await shot(island, 's1-full-gold');
+      closeStage(); openSettings(); await wait(2500);
+      for (const pg of ['island', 'lyrics']) { settingsWin.show(); settingsWin.focus(); settingsWin.moveTop(); await settingsWin.webContents.executeJavaScript(`go('${pg}')`); await wait(800); await shot(settingsWin, 's1-set-' + pg); }
     }
     closeStage(); openSettings(); await wait(2000);
     if (settingsWin) fs.writeFileSync(path.join(dir, 'settings.png'), (await settingsWin.webContents.capturePage()).toPNG());

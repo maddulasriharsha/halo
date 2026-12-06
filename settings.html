@@ -81,6 +81,15 @@
   .seg button.on { background: rgba(255,255,255,.24); opacity: 1; box-shadow: 0 1px 3px rgba(0,0,0,.2); }
   .btn { border: 0; background: rgba(255,255,255,.14); color: #fff; padding: 6px 12px; border-radius: 7px; cursor: pointer; font: inherit; font-size: 12.5px; white-space: nowrap; }
   .btn:hover { background: rgba(255,255,255,.22); } .btn:disabled { opacity: .35; cursor: default; }
+  .swatches { display: flex; gap: 7px; align-items: center; flex-wrap: wrap; justify-content: flex-end; }
+  .swatches b, .swc { width: 22px; height: 22px; border-radius: 50%; cursor: pointer; box-shadow: inset 0 0 0 1px rgba(255,255,255,.25); flex: none; }
+  .swc { background: conic-gradient(#ff453a, #ffd60a, #a8ff60, #5ac8fa, #8a5cff, #ff5fa2, #ff453a); position: relative; overflow: hidden; }
+  .swc input { opacity: 0; position: absolute; inset: 0; width: 100%; height: 100%; cursor: pointer; }
+  .swl { border: 0; background: rgba(255,255,255,.12); color: #fff; font: inherit; font-size: 12px; padding: 4px 9px; border-radius: 11px; cursor: pointer; }
+  .swatches .on { outline: 2px solid #fff; outline-offset: 2px; }
+  .lpv { padding: 18px 16px; font-size: 26px; font-weight: 800; text-align: center; background: linear-gradient(160deg, #1d1530, #08080c); border-radius: 10px; margin: 4px 4px 8px; }
+  .lpv .w { background: linear-gradient(90deg, var(--accent) var(--p, 0%), var(--unsung, rgba(255,255,255,.35)) var(--p, 0%)); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .lpv.glow .w { filter: drop-shadow(0 0 7px color-mix(in srgb, var(--accent) 75%, transparent)); }
   .offset { display: flex; align-items: center; gap: 7px; font-variant-numeric: tabular-nums; }
   .offset b { min-width: 62px; text-align: center; font-weight: 600; }
 
@@ -177,6 +186,10 @@
     <div class="preview pv-island hide-in-search" id="pvIsland" style="margin-top:14px"><div class="shade"></div><div class="pill"><span class="cv"></span><span class="t">Song</span><span class="bars"><i></i><i></i><i></i></span></div><div class="hint">Hover to see it open</div></div>
     <h2>Behaviour</h2>
     <div class="card">
+      <div class="row"><div>When to show it<small>"While playing" hides it a few seconds after you pause. "Only alerts" keeps it out of sight except for timers, volume and battery</small></div>
+        <div class="seg" id="islandShow"><button data-v="loaded">Song open</button><button data-v="playing">While playing</button><button data-v="alerts">Only alerts</button></div></div>
+      <div class="row"><div>Hovering opens<small>The song and lyric line, or the whole player with buttons and seek bar</small></div>
+        <div class="seg" id="islandHover"><button data-v="peek">Song + lyric</button><button data-v="full">Full player</button></div></div>
       <div class="row"><div>Open the island<small>If it opens when the mouse only passes by, pick "After a pause" or "On click"</small></div>
         <div class="seg" id="islandOpen"><button data-v="instant">Instantly</button><button data-v="pause">After a pause</button><button data-v="click">On click</button></div></div>
       <div class="row"><div>Pop out on a new song<small>Opens by itself for a few seconds when the next song starts</small></div><label class="sw"><input type="checkbox" id="songPeek"><i></i></label></div>
@@ -256,8 +269,17 @@
   <div class="page" data-page="lyrics">
     <h1><span class="ic" style="background:#30b15a"><svg viewBox="0 0 24 24"><path d="M4 4h16a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H9l-4 4v-4H4a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1zm3 4v2h10V8zm0 4v2h7v-2z"/></svg></span>Lyrics</h1>
     <div class="card">
-      <div class="row"><div>Colour<small>Follow the album cover, or pick your own</small></div>
-        <div style="display:flex;gap:8px;align-items:center"><input type="color" id="color"><div class="seg" id="colorMode"><button data-v="album">Album</button><button data-v="custom">Custom</button></div></div></div>
+      <div class="lpv" id="lpv"><span class="w" style="--p:100%">Sing</span> <span class="w" style="--p:100%">it</span> <span class="w" style="--p:55%">out</span> <span class="w" style="--p:0%">loud</span> <span class="w" style="--p:0%">tonight</span></div>
+      <div class="row"><div>Sung words<small>Follow the album cover, or pick a colour</small></div>
+        <div class="swatches" id="colorSw">
+          <button class="swl" data-v="album">Album</button><button class="swl" data-v="album2">Album 2</button>
+          <b data-v="#ffffff" style="background:#fff"></b><b data-v="#ffd60a" style="background:#ffd60a"></b><b data-v="#ff5fa2" style="background:#ff5fa2"></b>
+          <b data-v="#5ac8fa" style="background:#5ac8fa"></b><b data-v="#a8ff60" style="background:#a8ff60"></b><b data-v="#ff453a" style="background:#ff453a"></b>
+          <label class="swc" title="Pick any colour"><input type="color" id="color"></label>
+        </div></div>
+      <div class="row"><div>Words not sung yet</div>
+        <div style="display:flex;gap:8px;align-items:center"><input type="color" id="unsungColor" title="Pick a colour"><div class="seg" id="lyricUnsung"><button data-v="dim">Soft white</button><button data-v="tint">Tinted</button><button data-v="custom">Custom</button></div></div></div>
+      <div class="row"><div>Glow<small>A soft light around the line being sung</small></div><label class="sw"><input type="checkbox" id="lyricGlow"><i></i></label></div>
       <div class="row"><div>Size</div><input type="range" id="textScale" min="0.7" max="1.5" step="0.05"></div>
     </div>
     <h2>Language</h2>
@@ -417,10 +439,20 @@ function paintWordPreview() {
 }
 function render() {
   const s = info.settings;
-  const custom = s.color && s.color !== 'album';
-  document.querySelectorAll('#colorMode button').forEach(b => b.classList.toggle('on', (b.dataset.v === 'custom') === custom));
-  $('color').value = custom ? s.color : '#8a5cff';
-  $('color').style.visibility = custom ? 'visible' : 'hidden';
+  const col = s.color || 'album', preset = [...document.querySelectorAll('#colorSw [data-v]')].some(b => b.dataset.v === col);
+  document.querySelectorAll('#colorSw [data-v]').forEach(b => b.classList.toggle('on', b.dataset.v === col));
+  document.querySelector('#colorSw .swc').classList.toggle('on', !preset);
+  if (!preset) { $('color').value = col; document.querySelector('#colorSw .swc').style.background = col; }
+  const un = s.lyricUnsung || 'dim', unMode = un === 'dim' || un === 'tint' ? un : 'custom';
+  document.querySelectorAll('#lyricUnsung button').forEach(b => b.classList.toggle('on', b.dataset.v === unMode));
+  $('unsungColor').style.visibility = unMode === 'custom' ? 'visible' : 'hidden';
+  if (unMode === 'custom') $('unsungColor').value = un;
+  $('lyricGlow').checked = !!s.lyricGlow;
+  const acc = col === 'album' ? '#8a5cff' : col === 'album2' ? '#ff5fa2' : col;
+  $('lpv').style.setProperty('--accent', acc);
+  $('lpv').style.setProperty('--unsung', unMode === 'dim' ? 'rgba(255,255,255,.35)' : unMode === 'tint' ? 'color-mix(in srgb, var(--accent) 45%, rgba(255,255,255,.28))' : `color-mix(in srgb, ${un} 75%, transparent)`);
+  $('lpv').classList.toggle('glow', !!s.lyricGlow);
+  for (const [k, d] of [['islandShow', 'loaded'], ['islandHover', 'peek']]) document.querySelectorAll('#' + k + ' button').forEach(b => b.classList.toggle('on', b.dataset.v === (s[k] || d)));
   $('textScale').value = s.textScale || 1;
   document.querySelectorAll('#lensStyle button').forEach(b => b.classList.toggle('on', b.dataset.v === (s.lensStyle || 'focus')));
   for (const k of ['realGlass', 'flowCard', 'glassPanels', 'blobs', 'beat', 'island', 'lockCover', 'idleLock']) $(k).checked = s[k] !== false;
@@ -499,8 +531,13 @@ setInterval(tick, 500);
 document.addEventListener('click', (e) => { const c = e.target.closest('[data-cmd]'); if (c) window.halo.cmd(c.dataset.cmd); });
 
 // ---- controls ----
-document.querySelectorAll('#colorMode button').forEach(b => b.onclick = () => set('color', b.dataset.v === 'album' ? 'album' : $('color').value === '#8a5cff' ? '#ff5fa2' : $('color').value));
+document.querySelectorAll('#colorSw [data-v]').forEach(b => b.onclick = () => set('color', b.dataset.v));
 $('color').oninput = (e) => set('color', e.target.value);
+document.querySelectorAll('#lyricUnsung button').forEach(b => b.onclick = () => set('lyricUnsung', b.dataset.v === 'custom' ? $('unsungColor').value : b.dataset.v));
+$('unsungColor').value = '#7f8cff';
+$('unsungColor').oninput = (e) => set('lyricUnsung', e.target.value);
+$('lyricGlow').onchange = (e) => set('lyricGlow', e.target.checked);
+for (const k of ['islandShow', 'islandHover']) document.querySelectorAll('#' + k + ' button').forEach(b => b.onclick = () => set(k, b.dataset.v));
 $('textScale').oninput = (e) => set('textScale', +e.target.value);
 document.querySelectorAll('#lensStyle button').forEach(b => b.onclick = () => set('lensStyle', b.dataset.v));
 for (const k of ['realGlass', 'flowCard', 'glassPanels', 'blobs', 'beat', 'island', 'lockCover', 'idleLock', 'autoStart', 'lockWallpaper', 'lockWidget', 'songPeek', 'glassHover', 'notchIsland']) $(k).onchange = (e) => set(k, e.target.checked);

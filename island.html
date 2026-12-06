@@ -49,8 +49,9 @@
   .title { font-weight: 600; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .artist { font-size: 12px; opacity: .6; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .line { margin-top: 8px; font-size: 14px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; height: 20px; }
-  .w { background: linear-gradient(90deg, var(--accent) var(--p, 0%), rgba(255,255,255,.35) var(--p, 0%));
+  .w { background: linear-gradient(90deg, var(--accent) var(--p, 0%), var(--unsung, rgba(255,255,255,.35)) var(--p, 0%));
        -webkit-background-clip: text; background-clip: text; color: transparent; }
+  html.lglow .w { filter: drop-shadow(0 0 7px color-mix(in srgb, var(--accent) 75%, transparent)); }
   .msg { opacity: .5; font-weight: 400; }
 
   /* full */
@@ -60,17 +61,60 @@
   .fullv .cover { width: 72px; height: 72px; border-radius: 16px; }
   .fullv .title { font-size: 17px; }
   .fullv .line { font-size: 15px; margin-top: 12px; text-align: center; }
-  .prog { display: flex; align-items: center; gap: 10px; margin-top: 12px; font-size: 11px; opacity: .8; font-variant-numeric: tabular-nums; }
-  .track { flex: 1; height: 5px; border-radius: 3px; background: rgba(255,255,255,.18); position: relative; cursor: pointer; }
-  .track b { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 3px; background: var(--accent); }
+  .prog { display: flex; align-items: center; gap: 10px; margin-top: 6px; font-size: 11px; font-variant-numeric: tabular-nums; }
+  .prog > span { opacity: .8; }
+  /* seek bar: thin to look at, but a tall area to hit; drag to scrub, the time shows above the pointer */
+  .track { flex: 1; height: 22px; position: relative; cursor: pointer; display: flex; align-items: center; touch-action: none; }
+  .rail { flex: 1; height: 5px; border-radius: 3px; background: rgba(255,255,255,.18); position: relative; overflow: hidden; transition: height .15s; }
+  .rail b { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 3px; background: var(--accent); }
+  .track:hover .rail, .track.scrub .rail { height: 8px; }
+  .knob { position: absolute; top: 50%; left: var(--k, 0%); width: 13px; height: 13px; border-radius: 50%; background: #fff; pointer-events: none;
+    transform: translate(-50%, -50%) scale(0); transition: transform .15s; box-shadow: 0 1px 5px rgba(0,0,0,.5); }
+  .track:hover .knob, .track.scrub .knob { transform: translate(-50%, -50%) scale(1); }
+  .tip { position: absolute; bottom: 100%; left: var(--tx, 0%); transform: translateX(-50%); font-size: 10.5px; font-weight: 600; background: rgba(0,0,0,.8);
+    padding: 2px 6px; border-radius: 6px; opacity: 0; pointer-events: none; transition: opacity .12s; white-space: nowrap; }
+  .track:hover .tip, .track.scrub .tip { opacity: 1; }
   .ctrls { display: flex; gap: 6px; align-items: center; }
   .btn { width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; cursor: pointer; transition: background .15s; }
   .btn:hover { background: rgba(255,255,255,.12); }
   .btn svg { width: 18px; height: 18px; fill: #fff; }
   .btn.big svg { width: 24px; height: 24px; }
-  .chips { display: flex; gap: 4px; margin-top: 12px; justify-content: center; }
-  #styles .chip { font-size: 10.5px; padding: 4px 7px; white-space: nowrap; }
+  /* bottom of the open player: pinned views, the Views button and a proper Settings button */
+  .dock { display: flex; gap: 6px; margin-top: 10px; align-items: center; }
+  .favs { display: flex; gap: 6px; flex: 1; min-width: 0; }
+  .dock .chip { font-size: 12px; padding: 7px 12px; border-radius: 12px; white-space: nowrap; }
+  .vbtn { display: flex; align-items: center; gap: 6px; }
+  .vbtn svg, .gear svg { width: 15px; height: 15px; fill: currentColor; }
+  .gear { width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; background: rgba(255,255,255,.12); cursor: pointer; flex: none; transition: background .15s, transform .3s; }
+  .gear:hover { background: rgba(255,255,255,.24); transform: rotate(40deg); }
+  .gear svg { width: 19px; height: 19px; }
   .chip.on { background: var(--accent); color: #000; }
+
+  /* Views: a grid of every full-screen view, with little previews; ★ pins one to the player */
+  .views { position: absolute; inset: 0; padding: 14px 20px; box-sizing: border-box; opacity: 0; pointer-events: none; transition: opacity .2s; }
+  #pill.full.viewing .views { opacity: 1; pointer-events: auto; transition-delay: .05s; }
+  #pill.full.viewing .fullv { opacity: 0; pointer-events: none; transition-delay: 0s; }
+  body.notch .views { padding-top: calc(10px + var(--nh)); }
+  .vhead { display: flex; align-items: center; gap: 8px; height: 24px; }
+  .vhead b { font-size: 14px; }
+  .vhead small { font-size: 10.5px; opacity: .5; flex: 1; }
+  .vclose { width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; background: rgba(255,255,255,.12); cursor: pointer; font-size: 12px; }
+  .vclose:hover { background: rgba(255,255,255,.24); }
+  .vgroup { font-size: 9.5px; letter-spacing: .08em; text-transform: uppercase; opacity: .5; margin: 8px 0 4px; }
+  .vrow { display: flex; gap: 6px; }
+  .vgrid { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; }
+  .tile { position: relative; height: 62px; border-radius: 11px; overflow: hidden; cursor: pointer; background: #1a1a1e; box-shadow: inset 0 0 0 1px rgba(255,255,255,.1);
+    transition: transform .15s, box-shadow .15s; }
+  .vrow .tile { width: 68px; }
+  .tile:hover { transform: translateY(-2px); box-shadow: inset 0 0 0 1px rgba(255,255,255,.3); }
+  .tile.on { box-shadow: inset 0 0 0 2px var(--accent); }
+  .tile .bgc { position: absolute; inset: -6px; background: var(--cv) center/cover; filter: blur(6px) brightness(.45) saturate(1.4); }
+  .tile svg.g { position: absolute; left: 50%; top: 6px; transform: translateX(-50%); width: 44px; height: 32px; }
+  .tile .nm { position: absolute; left: 0; right: 0; bottom: 4px; text-align: center; font-size: 10px; font-weight: 600; }
+  .tile .pin { position: absolute; top: 2px; right: 4px; font-size: 11px; opacity: 0; color: #fff; transition: opacity .12s; }
+  .tile:hover .pin, .tile .pin.on { opacity: 1; }
+  .tile .pin.on { color: #ffd60a; }
+  .tile.gear-tile svg.g { fill: #fff; }
   #pill.dragging { cursor: grabbing; }
   .chip { font-size: 11px; padding: 4px 10px; border-radius: 10px; background: rgba(255,255,255,.1); cursor: pointer; }
   .chip:hover { background: rgba(255,255,255,.2); }
@@ -144,15 +188,23 @@
         <div class="btn" data-cmd="next"><svg viewBox="0 0 24 24"><path d="M16 6h2v12h-2zM6 18l8.5-6L6 6z"/></svg></div>
       </div>
     </div>
-    <div class="prog"><span id="cur">0:00</span><div class="track" id="seek"><b id="fill"></b></div><span id="dur">0:00</span></div>
+    <div class="prog"><span id="cur">0:00</span><div class="track" id="seek"><div class="rail"><b id="fill"></b></div><i class="knob"></i><span class="tip" id="tip"></span></div><span id="dur">0:00</span></div>
     <div class="line" id="line2"></div>
-    <div class="chips" id="styles">
-      <div class="chip" data-stage="karaoke">Flow</div><div class="chip" data-stage="stars">Stars</div>
-      <div class="chip" data-stage="lens">Lens</div><div class="chip" data-stage="terminal">Terminal</div><div class="chip" data-stage="word">Spotlight</div>
-      <div class="chip" data-stage="turntable">Turntable</div><div class="chip" data-stage="sleeve">Sleeve</div>
-      <div class="chip" data-stage="lock">Lock</div>
-      <div class="chip" data-stage="lens-liquid">◐ Glass</div>
-      <div class="chip" data-settings="1" title="Settings">⚙</div>
+    <div class="dock">
+      <div class="favs" id="favs"></div>
+      <div class="chip vbtn" id="viewsBtn" title="All views"><svg viewBox="0 0 24 24"><path d="M4 4h7v7H4zm9 0h7v7h-7zM4 13h7v7H4zm9 0h7v7h-7z"/></svg>Views</div>
+      <div class="gear" data-settings="1" title="Settings"><svg viewBox="0 0 24 24"><path d="M19.4 13a7.5 7.5 0 0 0 0-2l2.1-1.6-2-3.5-2.5 1a7.4 7.4 0 0 0-1.7-1L15 3h-4l-.4 2.7a7.4 7.4 0 0 0-1.7 1l-2.5-1-2 3.5L6.6 11a7.5 7.5 0 0 0 0 2l-2.1 1.6 2 3.5 2.5-1a7.4 7.4 0 0 0 1.7 1L11 21h4l.4-2.7a7.4 7.4 0 0 0 1.7-1l2.5 1 2-3.5zM13 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7z" transform="translate(-1 0)"/></svg></div>
+    </div>
+  </div>
+
+  <div class="views" id="views">
+    <div class="vhead"><b>Views</b><small>Click to open · ★ pins it to the player</small><div class="vclose" id="vclose" title="Back">✕</div></div>
+    <div class="vgroup">Lyrics</div>
+    <div class="vgrid" id="vLyrics"></div>
+    <div class="vrow" style="gap:18px">
+      <div><div class="vgroup">Desktop</div><div class="vrow" id="vDesk"></div></div>
+      <div><div class="vgroup">Lock</div><div class="vrow" id="vLock"></div></div>
+      <div><div class="vgroup">&nbsp;</div><div class="vrow"><div class="tile gear-tile" data-settings="1"><svg class="g" viewBox="0 0 24 24" style="width:22px;height:22px;top:12px"><path d="M19.4 13a7.5 7.5 0 0 0 0-2l2.1-1.6-2-3.5-2.5 1a7.4 7.4 0 0 0-1.7-1L15 3h-4l-.4 2.7a7.4 7.4 0 0 0-1.7 1l-2.5-1-2 3.5L6.6 11a7.5 7.5 0 0 0 0 2l-2.1 1.6 2 3.5 2.5-1a7.4 7.4 0 0 0 1.7 1L11 21h4l.4-2.7a7.4 7.4 0 0 0 1.7-1l2.5 1 2-3.5zM13 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7z" transform="translate(-1 0)"/></svg><div class="nm">Settings</div></div></div></div>
     </div>
   </div>
 </div>
@@ -173,28 +225,32 @@ function setMode(m) {
   pill.classList.toggle('compact-mode', m === 'compact');
   pill.classList.toggle('expanded', m === 'expanded');
   pill.classList.toggle('full', m === 'full');
+  if (m !== 'full') pill.classList.remove('viewing');
+  updateVis();
 }
 
 // How easily it opens (Settings): 'instant', 'pause' (the pointer has to rest on it a moment) or 'click'.
+// What hovering opens (Settings): 'peek' = song + lyric line, 'full' = the whole player with controls.
 let enterTimer = null;
 const openOn = () => (H.s.settings && H.s.settings.islandOpen) || 'pause';
+const hoverTo = () => (H.s.settings && H.s.settings.islandHover === 'full') ? 'full' : 'expanded';
 pill.addEventListener('mouseenter', () => {
   hover = true; clearTimeout(leaveTimer); window.halo.islandMouse(true);
   const how = openOn();
   if (mode !== 'compact' || how === 'click') return;
   clearTimeout(enterTimer);
-  if (how === 'instant') setMode('expanded');
-  else enterTimer = setTimeout(() => { if (hover && mode === 'compact') setMode('expanded'); }, 450);
+  if (how === 'instant') setMode(hoverTo());
+  else enterTimer = setTimeout(() => { if (hover && mode === 'compact') setMode(hoverTo()); }, 450);
 });
-pill.addEventListener('mouseleave', () => {
-  if (drag) return;
-  hover = false; window.halo.islandMouse(false); clearTimeout(enterTimer);
+function leave() {
+  hover = false; window.halo.islandMouse(false); clearTimeout(enterTimer); clearTimeout(leaveTimer);
   leaveTimer = setTimeout(() => setMode('compact'), mode === 'full' ? 900 : 250);
-});
+}
+pill.addEventListener('mouseleave', () => { if (!drag && !scrub) leave(); });
 // Drag the island anywhere (a short press is still a click).
 let drag = null, justDragged = false;
 pill.addEventListener('pointerdown', (e) => {
-  if (e.button !== 0 || e.target.closest('[data-cmd],[data-stage],[data-settings],#seek')) return;
+  if (e.button !== 0 || e.target.closest('[data-cmd],[data-stage],[data-settings],#seek,.dock,.views')) return;
   drag = { x: e.screenX, y: e.screenY, moved: false };
   pill.setPointerCapture(e.pointerId);
   window.halo.islandDrag('start');
@@ -214,17 +270,88 @@ pill.addEventListener('pointerup', () => {
 });
 pill.addEventListener('click', (e) => {
   if (justDragged) { justDragged = false; return; }
-  const cmd = e.target.closest('[data-cmd]'), stage = e.target.closest('[data-stage]');
+  const cmd = e.target.closest('[data-cmd]'), stage = e.target.closest('[data-stage]'), pin = e.target.closest('[data-pin]');
   if (cmd) { window.halo.cmd(cmd.dataset.cmd); return; }
-  if (stage) { window.halo.openStage(stage.dataset.stage); return; }
-  if (e.target.closest('[data-settings]')) { window.halo.openSettings(); return; }
-  if (e.target.closest('#seek')) return;
+  if (pin) { togglePin(pin.dataset.pin); return; }
+  if (stage) { pill.classList.remove('viewing'); window.halo.openStage(stage.dataset.stage); return; }
+  if (e.target.closest('[data-settings]')) { pill.classList.remove('viewing'); window.halo.openSettings(); return; }
+  if (e.target.closest('#viewsBtn')) { pill.classList.add('viewing'); return; }
+  if (e.target.closest('#vclose')) { pill.classList.remove('viewing'); return; }
+  if (e.target.closest('.prog,.dock,.views')) return; // near the seek bar or the buttons: never flips the island's size
   setMode(mode === 'compact' ? 'expanded' : mode === 'full' ? 'expanded' : 'full');
 });
-$('seek').addEventListener('click', (e) => {
-  const r = e.currentTarget.getBoundingClientRect(), t = H.s.track;
-  if (t && t.dur) window.halo.cmd('seek ' + Math.round((e.clientX - r.left) / r.width * t.dur));
+
+// ---- seek bar: click or drag; the fill follows the pointer and the song jumps on release ----
+let scrub = null, holdUntil = 0, holdPct = 0;
+const seekEl = $('seek');
+const pctAt = (x) => { const r = seekEl.getBoundingClientRect(); return Math.min(1, Math.max(0, (x - r.left) / r.width)); };
+function setFill(p) {
+  const t = H.s.track; if (!t || !t.dur) return;
+  $('fill').style.width = (p * 100) + '%'; seekEl.style.setProperty('--k', (p * 100) + '%'); $('cur').textContent = H.fmt(p * t.dur);
+}
+function showTip(x) {
+  const t = H.s.track; if (!t || !t.dur) return null;
+  const p = pctAt(x); seekEl.style.setProperty('--tx', (p * 100) + '%'); $('tip').textContent = H.fmt(p * t.dur); return p;
+}
+seekEl.addEventListener('pointermove', (e) => { const p = showTip(e.clientX); if (scrub && p != null) { scrub.p = p; setFill(p); } });
+seekEl.addEventListener('pointerdown', (e) => {
+  const t = H.s.track; if (e.button !== 0 || !t || !t.dur) return;
+  e.stopPropagation(); try { seekEl.setPointerCapture(e.pointerId); } catch { } seekEl.classList.add('scrub');
+  scrub = { p: pctAt(e.clientX) }; setFill(scrub.p); showTip(e.clientX);
 });
+seekEl.addEventListener('pointerup', (e) => {
+  if (!scrub) return;
+  const t = H.s.track, p = scrub.p; scrub = null; seekEl.classList.remove('scrub');
+  if (t && t.dur) { window.halo.cmd('seek ' + Math.round(p * t.dur)); holdPct = p; holdUntil = Date.now() + 2500; }
+  const r = pill.getBoundingClientRect();
+  if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) leave(); // let go outside the island
+});
+seekEl.addEventListener('pointercancel', () => { scrub = null; seekEl.classList.remove('scrub'); });
+
+// ---- Views grid and pinned views ----
+const G = {  // tiny pictures of each view
+  karaoke: '<rect x="8" y="5" width="22" height="3" rx="1.5" fill="#fff" opacity=".35"/><rect x="6" y="13" width="32" height="5" rx="2.5" fill="var(--accent)"/><rect x="10" y="24" width="20" height="3" rx="1.5" fill="#fff" opacity=".35"/>',
+  lens: '<circle cx="22" cy="16" r="12" fill="none" stroke="#fff" stroke-opacity=".8" stroke-width="2"/><rect x="13" y="14" width="18" height="4" rx="2" fill="var(--accent)"/>',
+  'lens-liquid': '<rect x="5" y="7" width="34" height="18" rx="9" fill="#fff" fill-opacity=".18" stroke="#fff" stroke-opacity=".7"/><rect x="11" y="14" width="22" height="4" rx="2" fill="#fff"/>',
+  stars: '<circle cx="8" cy="8" r="1.3" fill="#fff"/><circle cx="34" cy="6" r="1" fill="#fff"/><circle cx="28" cy="26" r="1.4" fill="#fff"/><circle cx="12" cy="24" r="1" fill="#fff"/><circle cx="40" cy="18" r="1" fill="#fff"/><rect x="11" y="14" width="22" height="4" rx="2" fill="var(--accent)"/>',
+  word: '<rect x="0" y="0" width="44" height="32" fill="#000" opacity=".5"/><text x="22" y="22" text-anchor="middle" font-size="15" font-weight="900" fill="var(--accent)" font-family="Segoe UI">Aa</text>',
+  terminal: '<text x="5" y="14" font-size="9" fill="#5cff8f" font-family="Consolas,monospace">&gt; la la</text><rect x="5" y="19" width="5" height="7" fill="#5cff8f"/>',
+  turntable: '<circle cx="20" cy="16" r="13" fill="#111" stroke="#fff" stroke-opacity=".25"/><circle cx="20" cy="16" r="4.5" fill="var(--accent)"/><path d="M38 4v14l-9 6" stroke="#ccc" stroke-width="2" fill="none"/>',
+  sleeve: '<circle cx="28" cy="16" r="11" fill="#111" stroke="#fff" stroke-opacity=".25"/><rect x="5" y="4" width="24" height="24" rx="2" fill="var(--accent)"/>',
+  lock: '<text x="22" y="15" text-anchor="middle" font-size="11" font-weight="700" fill="#fff" font-family="Segoe UI">9:41</text><rect x="8" y="20" width="28" height="8" rx="3" fill="#fff" fill-opacity=".3"/>',
+};
+const VIEWS = { karaoke: 'Flow', lens: 'Lens', 'lens-liquid': 'Glass', stars: 'Stars', word: 'Spotlight', terminal: 'Terminal', turntable: 'Turntable', sleeve: 'Sleeve', lock: 'Lock' };
+const tile = (id) => `<div class="tile" data-stage="${id}"><div class="bgc"></div><svg class="g" viewBox="0 0 44 32">${G[id]}</svg><div class="nm">${VIEWS[id]}</div><span class="pin" data-pin="${id}" title="Pin to the player">★</span></div>`;
+$('vLyrics').innerHTML = ['karaoke', 'lens', 'lens-liquid', 'stars', 'word', 'terminal'].map(tile).join('');
+$('vDesk').innerHTML = ['turntable', 'sleeve'].map(tile).join('');
+$('vLock').innerHTML = tile('lock');
+const favs = () => { const f = H.s.settings && H.s.settings.islandFavs; return Array.isArray(f) ? f.filter(v => VIEWS[v]) : ['karaoke', 'lens', 'word']; };
+function togglePin(id) {
+  let f = favs();
+  f = f.includes(id) ? f.filter(v => v !== id) : [...f, id].slice(-3); // up to three pinned; the oldest drops off
+  window.halo.setSetting('islandFavs', f);
+}
+const curView = (s) => s.settings && s.settings.stageMode === 'lens' && s.settings.lensStyle === 'liquid' ? 'lens-liquid' : s.settings && s.settings.stageMode;
+let favSig = '';
+function renderViews(s) {
+  const f = favs(), cur = curView(s), sig = f.join() + '|' + cur;
+  if (sig === favSig) return; favSig = sig;
+  $('favs').innerHTML = f.map(v => `<div class="chip${v === cur ? ' on' : ''}" data-stage="${v}">${VIEWS[v]}</div>`).join('');
+  document.querySelectorAll('.tile[data-stage]').forEach(t => t.classList.toggle('on', t.dataset.stage === cur));
+  document.querySelectorAll('.tile .pin').forEach(p => p.classList.toggle('on', f.includes(p.dataset.pin)));
+}
+
+// ---- when the island shows (Settings → Island → Show): 'loaded' = while a song is open (playing or paused),
+// 'playing' = only while music plays (fades a few seconds after pausing), 'alerts' = only for timers and alerts
+let pausedAt = 0, wasPlaying = false;
+function updateVis() {
+  const s = H.s, t = s.track, tm = s.timers || {}, now = Date.now();
+  const show = (s.settings && s.settings.islandShow) || 'loaded';
+  const timers = islandTimerOn() && (tm.timerEnd > now || tm.sleepEnd > now || !!tm.sleepSong);
+  const busy = hover || mode !== 'compact' || !!drag || !!scrub || pill.classList.contains('alerting') || pill.classList.contains('peek');
+  const music = show === 'alerts' ? false : show === 'playing' ? !!t && (s.playing || now - pausedAt < 5000) : !!t;
+  pill.classList.toggle('hidden', !(music || timers || busy));
+}
 
 // MacBook notch (the main app says whether the screen has one and how tall the menu bar is)
 function setShape(sh) {
@@ -235,20 +362,19 @@ if (window.halo.islandShape) { window.halo.islandShape().then(setShape); window.
 
 H.on((s) => {
   const t = s.track;
-  const tm = s.timers || {};
-  pill.classList.toggle('hidden', !t && !(tm.timerEnd && islandTimerOn()) && !pill.classList.contains('alerting'));
+  if (wasPlaying && !s.playing) pausedAt = Date.now();
+  wasPlaying = !!s.playing;
+  updateVis();
   pill.classList.toggle('playing', !!s.playing);
   $('pp').innerHTML = s.playing ? PAUSE : PLAY;
   if (!t) return;
   const bg = t.cover ? `url("${t.cover}")` : '';
   for (const id of ['disc', 'cover1', 'cover2']) $(id).style.backgroundImage = bg;
+  pill.style.setProperty('--cv', bg || 'none');
   $('title1').textContent = $('title2').textContent = t.title;
   $('artist1').textContent = $('artist2').textContent = t.artist;
   $('src').textContent = t.app;
-  const cur = s.settings && s.settings.stageMode;
-  const lensSt = s.settings && s.settings.lensStyle;
-  document.querySelectorAll('#styles .chip').forEach(c => c.classList.toggle('on',
-    c.dataset.stage === 'lens-liquid' ? cur === 'lens' && lensSt === 'liquid' : c.dataset.stage === cur && !(cur === 'lens' && lensSt === 'liquid')));
+  renderViews(s);
   pill.classList.toggle('glassy', !s.settings || s.settings.glassPanels !== false);
   if (s.settings && s.settings.beat !== false) H.startBeat();
   glass.set(!!(s.settings && s.settings.realGlass !== false) && window.halo.platform !== 'darwin'); // Mac: no screen capture for the island
@@ -313,6 +439,7 @@ setInterval(() => {
   if (islandTimerOn() && tm.sleepSong) parts.push('☾ song');
   const txt = parts.join('  ');
   if ($('tmr').textContent !== txt) $('tmr').textContent = txt;
+  updateVis();
 }, 500);
 
 // ---- Windows lock screen picture: blurred cover background, sharp cover, song name ----
@@ -361,7 +488,7 @@ function renderLine(el, idx) {
 
 function frame() {
   const p = H.pos();
-  document.documentElement.style.setProperty('--accent', H.accent());
+  H.paint();
   if (pill.classList.contains('peek') && Date.now() > peekUntil) pill.classList.remove('peek');
 
   const idx = H.lineIndex(p);
@@ -379,7 +506,12 @@ function frame() {
   }
   const t = H.s.track;
   const rp = H.rawPos();
-  if (t && t.dur) { $('fill').style.width = (rp / t.dur * 100) + '%'; $('cur').textContent = H.fmt(rp); }
+  if (t && t.dur && !scrub) {
+    let p = rp / t.dur;
+    if (holdUntil && Date.now() < holdUntil && Math.abs(p - holdPct) > 0.015) p = holdPct; // until the player catches up with the seek
+    else holdUntil = 0;
+    setFill(p);
+  }
 
   // little equaliser
   const now = performance.now() / 1000;

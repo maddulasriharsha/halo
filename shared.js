@@ -48,7 +48,20 @@ const H = {
   },
   accent() {
     const c = this.s.settings && this.s.settings.color;
-    return (!c || c === 'album') ? this.colors.a : c;
+    return (!c || c === 'album') ? this.colors.a : c === 'album2' ? this.colors.b : c;
+  },
+  // Lyric colours (Settings → Lyrics): sung colour (--accent), the colour of words not sung yet (--unsung),
+  // and an optional glow (html.lglow). Pages call this every frame; it only writes when something changed.
+  paint() {
+    const st = this.s.settings || {}, a = this.accent(), u = st.lyricUnsung || 'dim';
+    const un = u === 'dim' ? 'rgba(255,255,255,.35)' : u === 'tint' ? 'color-mix(in srgb, var(--accent) 45%, rgba(255,255,255,.28))'
+      : `color-mix(in srgb, ${u} 75%, transparent)`;
+    const sig = a + '|' + un + '|' + !!st.lyricGlow;
+    if (sig === this._painted) return;
+    this._painted = sig;
+    const r = document.documentElement;
+    r.style.setProperty('--accent', a); r.style.setProperty('--unsung', un);
+    r.classList.toggle('lglow', !!st.lyricGlow);
   },
   lyricMessage() {
     const st = this.s.lyrics && this.s.lyrics.status;

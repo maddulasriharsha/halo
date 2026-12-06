@@ -37,8 +37,9 @@
   #bar span { font-size: 12px; padding: 6px 12px; border-radius: 10px; cursor: pointer; background: rgba(255,255,255,.08); }
   #bar span:hover, #bar span.on { background: rgba(255,255,255,.22); }
 
-  .w { background: linear-gradient(90deg, var(--accent) var(--p, 0%), rgba(255,255,255,.35) var(--p, 0%));
+  .w { background: linear-gradient(90deg, var(--accent) var(--p, 0%), var(--unsung, rgba(255,255,255,.35)) var(--p, 0%));
        -webkit-background-clip: text; background-clip: text; color: transparent; }
+  html.lglow .w { filter: drop-shadow(0 0 7px color-mix(in srgb, var(--accent) 75%, transparent)); }
   .msg { opacity: .55; }
   .glass { background: rgba(255,255,255,.12); backdrop-filter: blur(30px) saturate(1.4); border: 1px solid rgba(255,255,255,.18); }
   .btn { width: 52px; height: 52px; border-radius: 50%; display: grid; place-items: center; cursor: pointer; }
@@ -1114,7 +1115,7 @@ let angle = 0, lastT = performance.now();
 function frame(now) {
   const dt = (now - lastT) / 1000; lastT = now;
   const p = H.pos(), t = H.s.track;
-  document.documentElement.style.setProperty('--accent', H.accent());
+  H.paint();
   const idx = H.lineIndex(p), changed = idx !== renderedIdx;
   renderedIdx = idx;
   const line = H.lines()[idx];
