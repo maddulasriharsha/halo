@@ -1043,13 +1043,20 @@ ipcMain.on('set-mode', (_, m) => { settings.stageMode = m; saveSettings(); if (s
 app.whenReady().then(() => {
   if (IS_MAC) { if (app.dock) app.dock.hide(); } else app.setAppUserModelId('Halo');
   loadSettings();
-  lic = require('./license').create(app.getPath('userData'), process.env.HALO_USERDATA ? app.getPath('userData') : app.getPath('appData'));
-  const st = process.env.HALO_SHOTS && !process.env.HALO_SHOT_LICENSE ? { ok: true } : lic.status();
-  if (st.ok) startApp(); else openLicense(st.reason);
+  lic = require('./license').create(app.getPath('userData'), app.getVersion());
+  // The key is asked in the Windows installer, never here. Running from the source folder (Start Halo.cmd) needs no key.
+  // The activation window only shows when there is no good licence: a Mac's first start, a key switched off on the
+  // admin page, a trial that ended, or 30 days without reaching the licence server.
+  (async () => {
+    if (!app.isPackaged && !process.env.HALO_SHOT_LICENSE) return startApp();
+    let st = lic.status();
+    if (!st.ok && st.reason === 'offline') { await lic.refresh(); st = lic.status(); }
+    if (st.ok) startApp(); else openLicense(st.reason);
+  })();
 });
 
 // ---------- licence ----------
-// Halo is locked until a key is entered. Closing the activation window before that quits Halo.
+// Without a good licence Halo stays locked. Closing the activation window then quits Halo.
 let lic = null, licWin = null, started = false, acts = null;
 function openLicense(why = 'none') {
   if (licWin && !licWin.isDestroyed()) { licWin.show(); licWin.focus(); return; }
@@ -1068,13 +1075,14 @@ function openLicense(why = 'none') {
   licWin.on('closed', () => { licWin = null; if (!started) { if (lic.status().ok) startApp(); else { app.isQuitting = true; app.quit(); } } });
 }
 ipcMain.handle('license', (_, a, k) => {
-  if (a === 'activate') { const r = lic.activate(k); if (r.ok && started) setTimeout(() => broadcast('settings', settings), 50); return r; }
+  if (a === 'activate') return lic.activate(k).then(r => { if (r.ok && started) setTimeout(() => broadcast('settings', settings), 50); return r; });
   if (a === 'status') return lic.status();
   if (a === 'open') return openLicense('change');
   if ((a === 'done' || a === 'close') && licWin && !licWin.isDestroyed()) licWin.close();
 });
 // Trial: a reminder in the last week, and lock again once it ends.
-function checkLicense() {
+async function checkLicense() {
+  await lic.refresh();
   const s = lic.status();
   if (!s.ok) { app.isQuitting = true; app.relaunch(); app.exit(0); return; } // starts again at the activation window
   if (s.kind === 'trial' && s.daysLeft <= 7) {
@@ -1090,7 +1098,7 @@ function checkLicense() {
 function startApp() {
   if (started) return;
   started = true;
-  if (!process.env.HALO_SHOTS) { setTimeout(checkLicense, 8000); setInterval(checkLicense, 3600e3); }
+  if (app.isPackaged && !process.env.HALO_SHOTS) { setTimeout(checkLicense, 8000); setInterval(checkLicense, 6 * 3600e3); }
   acts = require('./activities').create({ app, clipboard, nativeImage, isMac: IS_MAC, getSettings: () => settings, emit: islandEvent });
   watchDrops();
   if (settings.autoStart) setAutoStart(true);

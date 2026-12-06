@@ -50,6 +50,7 @@
 const $ = (id) => document.getElementById(id);
 const q = new URLSearchParams(location.search), why = q.get('why') || 'none';
 if (why === 'expired') { $('title').textContent = 'Your trial has ended'; $('sub').textContent = 'The 3-month trial of Halo is over. Enter a licence key to keep using it.'; }
+if (why === 'offline') $('sub').textContent = 'Halo hasn’t been able to check its licence for 30 days. Connect to the internet and open Halo again, or enter your key.';
 if (why === 'invalid') $('sub').textContent = 'Halo’s activation on this computer isn’t valid any more. Enter your licence key again.';
 if (why === 'change') { $('title').textContent = 'Change licence key'; $('sub').textContent = 'Enter a new 16-character licence key.'; $('close').title = 'Cancel'; }
 const plain = () => $('key').value.toUpperCase().replace(/[^A-Z0-9]/g, '');

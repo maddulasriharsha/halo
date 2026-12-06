@@ -60,6 +60,7 @@
       "createStartMenuShortcut": true,
       "shortcutName": "Halo",
       "runAfterFinish": true,
+      "include": "build/installer.nsh",
       "artifactName": "${productName}-Setup-${version}.${ext}"
     },
     "mac": {
