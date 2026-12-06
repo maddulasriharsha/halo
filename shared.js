@@ -282,8 +282,21 @@ Object.assign(H, {
       an.fftSize = 1024; an.smoothingTimeConstant = .6; src.connect(an);
       const buf = new Uint8Array(an.frequencyBinCount); this.bins = buf;
       let peak = .05, bassAvg = 0, last = 0;
+      // Song starts: the sound coming back after a moment of silence. Apple Music's clock sometimes starts a song up to
+      // a second behind its sound, so the moment the sound really starts is sent to Halo to line the lyrics up with.
+      const wave = new Float32Array(an.fftSize); let typ = 0, quietSince = 0;
       const loop = () => {
         an.getByteFrequencyData(buf);
+        an.getFloatTimeDomainData(wave);
+        let e = 0; for (let i = 0; i < wave.length; i++) e += wave[i] * wave[i];
+        e = Math.sqrt(e / wave.length);
+        const tNow = Date.now();
+        if (typ && e < typ * .1) { if (!quietSince) quietSince = tNow; }
+        else {
+          if (quietSince && tNow - quietSince > 150 && e > typ * .25 && window.halo && window.halo.soundOnset) window.halo.soundOnset(tNow - 10);
+          if (e >= typ * .1) quietSince = 0;
+        }
+        if (e > typ * .1) typ = typ ? typ * .995 + e * .005 : e; // the usual loudness, from the sound itself
         let sum = 0, bass = 0;
         for (let i = 0; i < buf.length; i++) { const v = buf[i] / 255; sum += v * v; if (i < 12) bass += v; }
         const rms = Math.sqrt(sum / buf.length); bass /= 12;

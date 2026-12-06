@@ -156,9 +156,11 @@ function handleState(s) {
   if (sleepSong && track && track.key === sleepSong && track.key !== key) { // sleep timer "end of this song"
     sleepSong = null; setTimeout(() => { if (playing) sendCmd('toggle'); }, 400); buildMenu();
   }
+  let newSong = false;
   if (!track || track.key !== key) {
     track = { key, ...meta, dur: s.dur, app: /spotify/i.test(s.app) ? 'Spotify' : 'Apple Music', cover: null };
-    changed = true;
+    changed = true; newSong = true;
+    songFix.at = Date.now(); songFix.shift = 0; songFix.first = true; songFix.oldUpd = lastUpd;
     fetchLyrics(track);
   }
   if (s.cover) { track.cover = s.cover; changed = true; }
@@ -168,11 +170,18 @@ function handleState(s) {
   const now = Date.now();
   let target;
   if (isPlaying && s.upd > 0 && now - s.upd < 6 * 3600e3) {
-    target = now + clockEstimate(s, changed || isPlaying !== playing);
+    // only a new song or play/pause starts the clock over: the cover or length arriving a moment later must not
+    // throw away what earlier reports have already pinned down
+    if (!newSong && isPlaying !== playing) songFix.first = false; // after a pause the sound's start says nothing new
+    // a new song's first reports can still carry the last song's position (seen: 0:57 for 8 s, sent again and
+    // again): a report from before the song changed is ignored, and the song runs on from 0:00
+    if (s.pos > 3000 && s.upd === songFix.oldUpd) { sync.reset = true; target = newSong ? 0 : currentPos(); }
+    else { const est = clockEstimate(s, newSong || isPlaying !== playing); target = now + est + soundShift(est); }
   } else {
     sync.reset = true;
     target = s.pos;
   }
+  lastUpd = s.upd;
   if (track.dur) target = Math.min(target, track.dur);
   const drift = Math.abs(target - currentPos());
   if (changed || isPlaying !== playing || drift > 40) {
@@ -186,8 +195,26 @@ function handleState(s) {
 // clock is offset C = P - U from the PC clock. Apple Music only reports whole seconds
 // (P is rounded down), so one report only says C is somewhere in [P-U, P-U+1000).
 // Keeping the highest lower bound across reports narrows that to a few ms within seconds.
-const sync = { reset: true, lo: 0, hi: 0, est: 0 };
+// While a song is still loading, Apple Music reports "0:00" again and again as time goes by. Those reports say
+// nothing about when the song really starts (they would make the lyrics run up to a second early), so a report
+// whose position hasn't moved since the last one, although the app's clock has, is left out.
+const sync = { reset: true, lo: 0, hi: 0, est: 0, lastPos: -1, lastUpd: 0 };
+// Apple Music's clock sometimes starts a song up to a second behind its sound (measured: 0 to 0.8 s, different every
+// song, and it stays that way for the whole song). The beat listener reports when the sound comes back after silence;
+// if that is before the moment Apple Music says the song began, the sound is right (a song can't be heard before it
+// starts), so the clock is moved forward by the difference, for the rest of the song.
+const onsets = [];
+const songFix = { at: 0, shift: 0, first: true, oldUpd: -1 };
+let lastUpd = -1; // the timestamp on the last report, of whichever song
+function soundShift(est) {
+  const y = onsets.find(t => t > songFix.at - 1500 && t < songFix.at + 12000);
+  if (songFix.first && y) { const d = -y - est; songFix.shift = d > 60 && d < 1200 ? d : 0; if (process.env.HALO_DEBUG_SYNC) console.log('[sync] apple 0:00', new Date(-est).toISOString().slice(17, 23), 'sound', new Date(y).toISOString().slice(17, 23), 'shift', Math.round(songFix.shift)); }
+  return songFix.shift;
+}
 function clockEstimate(s, fresh) {
+  const stuck = !fresh && s.pos === sync.lastPos && s.upd - sync.lastUpd > 400;
+  if (s.upd !== sync.lastUpd || fresh) { sync.lastPos = s.pos; sync.lastUpd = s.upd; }
+  if (stuck) { if (s.pos === 0) sync.reset = true; return sync.est; }
   const lower = s.pos - s.upd;
   const quant = s.pos % 1000 === 0 ? 1000 : 0; // whole seconds = rounded down
   const width = quant;
@@ -202,6 +229,7 @@ function clockEstimate(s, fresh) {
     sync.lo += (lower - sync.lo) * 0.3; sync.hi = sync.lo; // exact positions: just smooth jitter
   }
   sync.est = (sync.lo + sync.hi) / 2; // middle of what's still possible
+  if (s.pos === 0) sync.reset = true; // "0:00" may be a loading report: the first moving one starts the clock afresh
   return sync.est;
 }
 
@@ -1020,6 +1048,7 @@ function nudge(d) {
   settings.offsets = o; saveSettings();
 }
 ipcMain.on('nudge', (_, d) => nudge(+d || 0));
+ipcMain.on('sound-onset', (_, t) => { t = +t; if (process.env.HALO_DEBUG_SYNC) console.log('[sync] sound starts', new Date(t).toISOString().slice(17, 23)); if (t > 0 && !onsets.some(o => Math.abs(o - t) < 300)) { onsets.push(t); if (onsets.length > 12) onsets.shift(); } });
 ipcMain.on('set-setting', (_, k, v) => applySetting(String(k), v));
 ipcMain.on('open-settings', (_, page) => openSettings(page));
 // ---------- welcome tour: shown once after installing (and again from Settings → System) ----------

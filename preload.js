@@ -5,6 +5,7 @@ contextBridge.exposeInMainWorld('halo', {
   onState: (fn) => ipcRenderer.on('state', (_, s) => fn(s)),
   onSettings: (fn) => ipcRenderer.on('settings', (_, s) => fn(s)),
   cmd: (c) => ipcRenderer.send('cmd', c),
+  soundOnset: (t) => ipcRenderer.send('sound-onset', t),
   stageWindow: () => ipcRenderer.send('stage-window'),
   timer: (m) => ipcRenderer.send('timer', m),
   sleep: (v) => ipcRenderer.send('sleep', v),
