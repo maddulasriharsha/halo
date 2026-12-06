@@ -24,8 +24,13 @@ function run() {
       const dur = id === 'spotify' ? t.duration() : t.duration() * 1000;
       let art = '';
       if (id === 'spotify') { try { art = t.artworkUrl(); } catch (e) {} }
+      let shuffle = false, repeat = 'None';
+      try {
+        if (id === 'spotify') { shuffle = a.shuffling(); repeat = a.repeating() ? 'List' : 'None'; }
+        else { shuffle = a.shuffleEnabled(); const r = a.songRepeat(); repeat = r === 'one' ? 'Track' : r === 'all' ? 'List' : 'None'; }
+      } catch (e) {}
       found.push({ app: id, title: t.name(), artist: t.artist(), album: t.album(), status: st === 'playing' ? 'Playing' : 'Paused',
-                   pos: Math.round(a.playerPosition() * 1000), dur: Math.round(dur), art });
+                   pos: Math.round(a.playerPosition() * 1000), dur: Math.round(dur), art, shuffle, repeat });
     } catch (e) {}
   }
   const p = found.find(x => x.status === 'Playing') || found[0];
@@ -85,7 +90,7 @@ function start(onState) {
   };
   // The position was read somewhere between t0 and t1, so the middle is the best guess.
   const state = (s, t0, t1) => ({ type: 'state', app: s.app, title: s.title, artist: s.artist, album: s.album, status: s.status,
-    pos: s.pos, dur: s.dur, upd: Math.round((t0 + t1) / 2), now: t1, cover: null });
+    pos: s.pos, dur: s.dur, upd: Math.round((t0 + t1) / 2), now: t1, cover: null, shuffle: !!s.shuffle, repeat: s.repeat || 'None' });
   poll();
   timer = setInterval(poll, 500);
 }
@@ -99,6 +104,9 @@ function cmd(c) {
     next: `Application('${name}').nextTrack()`,
     prev: `Application('${name}').previousTrack()`,
     seek: `Application('${name}').playerPosition = ${(+v || 0) / 1000}`,
+    shuffle: name === 'Spotify' ? `const a = Application('Spotify'); a.shuffling = !a.shuffling()` : `const a = Application('Music'); a.shuffleEnabled = !a.shuffleEnabled()`,
+    repeat: name === 'Spotify' ? `const a = Application('Spotify'); a.repeating = !a.repeating()`
+      : `const a = Application('Music'), r = a.songRepeat(); a.songRepeat = r === 'off' ? 'all' : r === 'all' ? 'one' : 'off'`,
   }[k];
   if (js) osa(js);
 }

@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Welcome to Halo</title>
+<style>
+  * { box-sizing: border-box; margin: 0; }
+  html, body { height: 100%; background: transparent; overflow: hidden; color: #fff; user-select: none;
+    font: 14px -apple-system, "SF Pro Text", "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; -webkit-font-smoothing: antialiased; }
+  #box { position: absolute; inset: 10px; border-radius: 26px; overflow: hidden; display: flex; flex-direction: column;
+    background: radial-gradient(120% 90% at 15% 0%, #2d3a5c 0%, #171b28 55%, #0f1119 100%);
+    box-shadow: inset 0 0 0 1px rgba(255,255,255,.12), 0 12px 40px rgba(0,0,0,.45); -webkit-app-region: drag; }
+  #skip { position: absolute; right: 18px; top: 16px; z-index: 2; }
+  button { -webkit-app-region: no-drag; font: inherit; color: #fff; border: 0; cursor: pointer; border-radius: 999px; padding: 8px 16px;
+    background: rgba(255,255,255,.1); transition: background .15s, transform .1s; }
+  button:hover { background: rgba(255,255,255,.18); }
+  button:active { transform: scale(.96); }
+  button.main { background: #0a84ff; font-weight: 600; }
+  button.main:hover { background: #2a95ff; }
+  button.link { background: none; opacity: .55; padding: 8px 10px; }
+  button.link:hover { opacity: .9; background: none; }
+  #art { height: 196px; flex: none; display: grid; place-items: center; position: relative; }
+  #art svg { width: 300px; height: 170px; overflow: visible; }
+  #txt { padding: 4px 40px 0; flex: 1; text-align: center; }
+  #step { font-size: 11px; letter-spacing: .12em; text-transform: uppercase; opacity: .45; font-weight: 600; }
+  h1 { font-size: 24px; font-weight: 700; margin: 6px 0 8px; }
+  p { font-size: 14px; line-height: 1.5; opacity: .72; max-width: 470px; margin: 0 auto; }
+  p b { opacity: 1; color: #fff; font-weight: 600; }
+  .try { margin-top: 14px; }
+  #foot { display: flex; align-items: center; justify-content: space-between; padding: 16px 22px 20px; }
+  #dots { display: flex; gap: 7px; }
+  #dots i { width: 7px; height: 7px; border-radius: 50%; background: rgba(255,255,255,.22); transition: all .25s; cursor: pointer; -webkit-app-region: no-drag; }
+  #dots i.on { background: #fff; width: 20px; border-radius: 4px; }
+  #nav { display: flex; gap: 8px; }
+  .fade { animation: fade .35s ease; }
+  @keyframes fade { from { opacity: 0; transform: translateY(8px); } }
+  kbd { font: 600 12px inherit; padding: 2px 7px; border-radius: 6px; background: rgba(255,255,255,.14); box-shadow: inset 0 -1px 0 rgba(0,0,0,.3); }
+</style>
+</head>
+<body>
+<div id="box">
+  <button id="skip" class="link">Skip</button>
+  <div id="art"></div>
+  <div id="txt"><div id="step"></div><h1 id="title"></h1><p id="body"></p><div id="extra"></div></div>
+  <div id="foot"><div id="dots"></div><div id="nav"><button id="back" class="link">Back</button><button id="next" class="main">Next</button></div></div>
+</div>
+<script>
+const $ = (id) => document.getElementById(id);
+const MAC = window.halo.platform === 'darwin';
+const MOD = MAC ? 'Ctrl+Option' : 'Ctrl+Alt';
+const A = '#0a84ff';
+
+// Little drawings for each step (plain shapes, so they work offline and in any language)
+const pill = (y, w, extra = '') => `<rect x="${150 - w / 2}" y="${y}" width="${w}" height="34" rx="17" fill="#000" stroke="rgba(255,255,255,.2)"/>${extra}`;
+const ART = {
+  island: `<rect x="10" y="10" width="280" height="150" rx="14" fill="rgba(255,255,255,.05)" stroke="rgba(255,255,255,.12)"/>
+    ${pill(18, 150, `<rect x="86" y="25" width="20" height="20" rx="5" fill="${A}"/><rect x="114" y="28" width="70" height="6" rx="3" fill="#fff" opacity=".85"/><rect x="114" y="38" width="48" height="5" rx="2.5" fill="#fff" opacity=".4"/>
+    <g fill="#fff"><rect x="196" y="29" width="3" height="12" rx="1.5"><animate attributeName="height" values="12;5;12" dur=".8s" repeatCount="indefinite"/></rect><rect x="202" y="27" width="3" height="16" rx="1.5"><animate attributeName="height" values="6;16;6" dur=".7s" repeatCount="indefinite"/></rect><rect x="208" y="30" width="3" height="10" rx="1.5"><animate attributeName="height" values="10;14;10" dur=".9s" repeatCount="indefinite"/></rect></g>`)}
+    <text x="150" y="100" text-anchor="middle" fill="#fff" font-size="15" font-weight="700" opacity=".9">and I just keep on singing</text>
+    <text x="150" y="124" text-anchor="middle" fill="#fff" font-size="12" opacity=".35">the lyrics, as the song plays</text>`,
+  views: [0, 1, 2].map(i => `<g transform="translate(${18 + i * 92} ${22 + (i === 1 ? -8 : 6)})" opacity="${i === 1 ? 1 : .6}">
+      <rect width="${i === 1 ? 104 : 88}" height="${i === 1 ? 140 : 120}" rx="12" fill="${['#2a3350', '#3a2c55', '#1f3a3a'][i]}" stroke="rgba(255,255,255,.18)"/>
+      ${i === 1 ? `<rect x="14" y="16" width="76" height="76" rx="8" fill="${A}" opacity=".85"/><rect x="14" y="104" width="62" height="7" rx="3.5" fill="#fff"/><rect x="14" y="116" width="44" height="6" rx="3" fill="#fff" opacity=".4"/>`
+        : i === 0 ? `<rect x="12" y="30" width="60" height="7" rx="3.5" fill="#fff" opacity=".35"/><rect x="12" y="48" width="66" height="9" rx="4.5" fill="#ffd60a"/><rect x="12" y="68" width="54" height="7" rx="3.5" fill="#fff" opacity=".35"/>`
+        : `<circle cx="44" cy="58" r="30" fill="none" stroke="#fff" stroke-opacity=".35" stroke-width="6"/><circle cx="44" cy="58" r="8" fill="#fff" opacity=".6"/>`}
+    </g>`).join(''),
+  spot: `<rect x="10" y="10" width="280" height="150" rx="14" fill="url(#sg)"/>
+    <defs><linearGradient id="sg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#b8860b"/><stop offset="1" stop-color="#5b2a86"/></linearGradient></defs>
+    <circle cx="90" cy="60" r="34" fill="rgba(255,255,255,.18)" stroke="rgba(255,255,255,.5)"><animate attributeName="cy" values="60;70;60" dur="3s" repeatCount="indefinite"/></circle>
+    <circle cx="225" cy="110" r="26" fill="rgba(255,255,255,.14)" stroke="rgba(255,255,255,.45)"><animate attributeName="cx" values="225;212;225" dur="4s" repeatCount="indefinite"/></circle>
+    <text x="150" y="98" text-anchor="middle" fill="#ffe14d" font-size="38" font-weight="800">singing</text>`,
+  timer: `<circle cx="150" cy="85" r="62" fill="rgba(255,255,255,.06)" stroke="rgba(255,255,255,.15)"/>
+    <circle cx="150" cy="85" r="62" fill="none" stroke="${A}" stroke-width="5" stroke-linecap="round" stroke-dasharray="390" stroke-dashoffset="120" transform="rotate(-90 150 85)">
+      <animate attributeName="stroke-dashoffset" values="40;300;40" dur="8s" repeatCount="indefinite"/></circle>
+    <path d="M160 58a26 26 0 1 0 14 40 22 22 0 0 1-14-40z" fill="#fff" opacity=".9"/>
+    <text x="150" y="128" text-anchor="middle" fill="#fff" font-size="13" opacity=".6">30 min</text>`,
+  panel: `<rect x="10" y="10" width="280" height="150" rx="14" fill="rgba(255,255,255,.05)" stroke="rgba(255,255,255,.12)"/>
+    <rect x="12" y="12" width="276" height="146" rx="13" fill="none" stroke="${A}" stroke-width="2" opacity=".8"><animate attributeName="opacity" values=".3;1;.3" dur="1.6s" repeatCount="indefinite"/></rect>
+    ${[0, 1, 2, 3, 4].map(i => `<circle cx="34" cy="${36 + i * 25}" r="9" fill="rgba(255,255,255,${i === 2 ? .9 : .2})"/>`).join('')}
+    <rect x="52" y="30" width="12" height="70" rx="6" fill="rgba(255,255,255,.18)"/><rect x="52" y="64" width="12" height="36" rx="6" fill="#fff" opacity=".8"/>
+    <rect x="110" y="45" width="70" height="70" rx="8" fill="${A}" opacity=".7"/><rect x="194" y="60" width="78" height="8" rx="4" fill="#fff" opacity=".8"/><rect x="194" y="76" width="60" height="7" rx="3.5" fill="#fff" opacity=".35"/>`,
+  settings: `<g transform="translate(150 85)"><g><animateTransform attributeName="transform" type="rotate" from="0" to="360" dur="14s" repeatCount="indefinite"/>
+    <path d="M-8-58h16l3 14 11 5 12-8 11 11-8 12 5 11 14 3v16l-14 3-5 11 8 12-11 11-12-8-11 5-3 14h-16l-3-14-11-5-12 8-11-11 8-12-5-11-14-3v-16l14-3 5-11-8-12 11-11 12 8 11-5z" fill="rgba(255,255,255,.14)" stroke="rgba(255,255,255,.35)"/></g>
+    <circle r="18" fill="${A}"/></g>
+    ${['#ff375f', '#ffd60a', '#30d158', '#64d2ff'].map((c, i) => `<circle cx="${40 + i * 18}" cy="150" r="6" fill="${c}"/>`).join('')}
+    <rect x="200" y="143" width="34" height="16" rx="8" fill="#30d158"/><circle cx="226" cy="151" r="6" fill="#fff"/>`,
+};
+
+const STEPS = [
+  { art: 'island', title: 'Welcome to Halo', body: `Play a song in <b>Spotify</b>, <b>Apple Music</b>${MAC ? '' : ' or any player'} and Halo shows it in the <b>island</b> at the top of your screen, with the lyrics moving in time. <b>Hover</b> to peek, <b>click</b> it for the player.` },
+  { art: 'views', title: 'Full-screen lyric views', body: `Open the island and press the <b>Views</b> button, or press <kbd>${MOD}+K</kbd> anywhere. Karaoke, Lens, Turntable and more. Press the number keys <kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd>… to switch views and <kbd>Esc</kbd> to leave.`, try: ['Try a view', () => window.halo.openStage('karaoke')] },
+  { art: 'spot', title: 'Spotlight', body: `One big word at a time over the album cover, with liquid glass you can poke. Press <b>B</b> to change the background and <b>G</b> for the glass.`, try: ['Open Spotlight', () => window.halo.openStage('word')] },
+  { art: 'timer', title: 'Sleep timer', body: `Falling asleep to music? Set a <b>sleep timer</b> from the Halo icon in the ${MAC ? 'menu bar' : 'tray'}, Settings or the side panel, and Halo fades the music out and pauses it. There's a normal countdown timer too, shown in the island.`, try: ['Open Timers', () => window.halo.openSettings('timers')] },
+  { art: 'panel', title: 'Side panel and edge light', body: `Want controls on the side, like a phone? Turn on the <b>side panel</b> for volume, shuffle, timers and sharing. Add a glowing <b>edge light</b> that moves with the beat. Both are off until you switch them on.`, try: ['Turn them on in Settings', () => window.halo.openSettings('panel')] },
+  { art: 'settings', title: 'Make it yours', body: `Colours, lyric styles, which views sit in the island, a desktop widget, shortcuts and more are all in <b>Settings</b>. Find it with the gear in the island or the Halo icon in the ${MAC ? 'menu bar' : 'taskbar tray'}. Small tips will show up now and then.` },
+];
+
+let i = 0;
+function render(dir) {
+  const s = STEPS[i];
+  $('art').innerHTML = `<svg viewBox="0 0 300 170">${ART[s.art]}</svg>`;
+  $('step').textContent = i === 0 ? 'Getting started' : `${i + 1} of ${STEPS.length}`;
+  $('title').textContent = s.title;
+  $('body').innerHTML = s.body;
+  $('extra').innerHTML = '';
+  if (s.try) { const b = document.createElement('button'); b.className = 'try'; b.textContent = s.try[0] + '  →'; b.onclick = s.try[1]; $('extra').appendChild(b); }
+  $('dots').innerHTML = STEPS.map((_, k) => `<i class="${k === i ? 'on' : ''}" data-k="${k}"></i>`).join('');
+  $('back').style.visibility = i ? 'visible' : 'hidden';
+  $('next').textContent = i === STEPS.length - 1 ? 'Start listening' : 'Next';
+  for (const id of ['art', 'txt']) { $(id).classList.remove('fade'); void $(id).offsetWidth; $(id).classList.add('fade'); }
+}
+const done = () => window.halo.welcome('done');
+$('next').onclick = () => { if (i < STEPS.length - 1) { i++; render(); } else done(); };
+$('back').onclick = () => { if (i) { i--; render(); } };
+$('skip').onclick = done;
+$('dots').onclick = (e) => { const k = e.target.dataset.k; if (k != null) { i = +k; render(); } };
+addEventListener('keydown', (e) => {
+  if (e.key === 'ArrowRight' || e.key === 'Enter') $('next').click();
+  if (e.key === 'ArrowLeft') $('back').click();
+  if (e.key === 'Escape') done();
+});
+window.goStep = (k) => { i = k; render(); }; // for tests
+render();
+</script>
+</body>
+</html>

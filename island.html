@@ -16,7 +16,8 @@
   }
   #pill.hidden { opacity: 0; width: 120px; pointer-events: none; }
   #pill.peek, #pill.expanded { width: 450px; height: 96px; border-radius: 30px; }
-  #pill.full { width: 490px; height: 252px; border-radius: 36px; }
+  #pill.full { width: 490px; height: 214px; border-radius: 36px; }
+  #pill.full.viewing { height: 238px; }
   /* glass rim on the open player (the desktop behind a see-through window can't be bent, so this is the look without the refraction) */
   #pill.full.glassy { background: linear-gradient(160deg, rgba(48,48,56,.92), rgba(8,8,10,.94) 55%);
     box-shadow: 0 10px 40px rgba(0,0,0,.5), inset 0 1.5px 1px rgba(255,255,255,.55), inset 0 -1px 1px rgba(255,255,255,.18), inset 0 0 0 1px rgba(255,255,255,.12), inset 0 0 30px rgba(255,255,255,.06); }
@@ -81,7 +82,9 @@
   .btn.big svg { width: 24px; height: 24px; }
   /* bottom of the open player: pinned views, the Views button and a proper Settings button */
   .dock { display: flex; gap: 6px; margin-top: 10px; align-items: center; }
-  .favs { display: flex; gap: 6px; flex: 1; min-width: 0; }
+  .favs { display: flex; gap: 6px; flex: 1; min-width: 0; overflow: hidden; }
+  .favs.many .chip { padding: 7px 9px; font-size: 11.5px; }
+  .dock .chip.on { color: var(--on-accent, #000); font-weight: 600; }
   .dock .chip { font-size: 12px; padding: 7px 12px; border-radius: 12px; white-space: nowrap; }
   .vbtn { display: flex; align-items: center; gap: 6px; }
   .vbtn svg, .gear svg { width: 15px; height: 15px; fill: currentColor; }
@@ -127,7 +130,8 @@
   body.notch #pill.compact-mode { width: calc(var(--nw) + 96px); height: var(--nh); border-radius: 0 0 14px 14px; }
   body.notch #pill.hidden { width: var(--nw); height: var(--nh); opacity: 0; }
   body.notch #pill.peek, body.notch #pill.expanded { width: 450px; height: calc(96px + var(--nh)); border-radius: 0 0 32px 32px; }
-  body.notch #pill.full { width: 490px; height: calc(252px + var(--nh)); border-radius: 0 0 38px 38px; }
+  body.notch #pill.full { width: 490px; height: calc(214px + var(--nh)); border-radius: 0 0 38px 38px; }
+  body.notch #pill.full.viewing { height: calc(238px + var(--nh)); }
   body.notch .compact { padding: 0 12px; }
   body.notch .disc { width: 22px; height: 22px; border-radius: 6px; animation: none; }   /* album art left of the notch */
   body.notch .expand { padding-top: calc(14px + var(--nh)); }
@@ -198,7 +202,7 @@
   </div>
 
   <div class="views" id="views">
-    <div class="vhead"><b>Views</b><small>Click to open · ★ pins it to the player</small><div class="vclose" id="vclose" title="Back">✕</div></div>
+    <div class="vhead"><b>Views</b><small>Click to open · ★ puts it in the player (up to 4)</small><div class="vclose" id="vclose" title="Back">✕</div></div>
     <div class="vgroup">Lyrics</div>
     <div class="vgrid" id="vLyrics"></div>
     <div class="vrow" style="gap:18px">
@@ -321,14 +325,15 @@ const G = {  // tiny pictures of each view
   lock: '<text x="22" y="15" text-anchor="middle" font-size="11" font-weight="700" fill="#fff" font-family="Segoe UI">9:41</text><rect x="8" y="20" width="28" height="8" rx="3" fill="#fff" fill-opacity=".3"/>',
 };
 const VIEWS = { karaoke: 'Flow', lens: 'Lens', 'lens-liquid': 'Glass', stars: 'Stars', word: 'Spotlight', terminal: 'Terminal', turntable: 'Turntable', sleeve: 'Sleeve', lock: 'Lock' };
+if (window.halo.platform === 'darwin') { delete VIEWS.lock; $('vLock').parentElement.remove(); } // Mac: the real lock screen has the player
 const tile = (id) => `<div class="tile" data-stage="${id}"><div class="bgc"></div><svg class="g" viewBox="0 0 44 32">${G[id]}</svg><div class="nm">${VIEWS[id]}</div><span class="pin" data-pin="${id}" title="Pin to the player">★</span></div>`;
 $('vLyrics').innerHTML = ['karaoke', 'lens', 'lens-liquid', 'stars', 'word', 'terminal'].map(tile).join('');
 $('vDesk').innerHTML = ['turntable', 'sleeve'].map(tile).join('');
-$('vLock').innerHTML = tile('lock');
+if (VIEWS.lock) $('vLock').innerHTML = tile('lock');
 const favs = () => { const f = H.s.settings && H.s.settings.islandFavs; return Array.isArray(f) ? f.filter(v => VIEWS[v]) : ['karaoke', 'lens', 'word']; };
 function togglePin(id) {
   let f = favs();
-  f = f.includes(id) ? f.filter(v => v !== id) : [...f, id].slice(-3); // up to three pinned; the oldest drops off
+  f = f.includes(id) ? f.filter(v => v !== id) : [...f, id].slice(-4); // up to four in the player; the oldest drops off
   window.halo.setSetting('islandFavs', f);
 }
 const curView = (s) => s.settings && s.settings.stageMode === 'lens' && s.settings.lensStyle === 'liquid' ? 'lens-liquid' : s.settings && s.settings.stageMode;
@@ -336,6 +341,7 @@ let favSig = '';
 function renderViews(s) {
   const f = favs(), cur = curView(s), sig = f.join() + '|' + cur;
   if (sig === favSig) return; favSig = sig;
+  $('favs').classList.toggle('many', f.length > 3);
   $('favs').innerHTML = f.map(v => `<div class="chip${v === cur ? ' on' : ''}" data-stage="${v}">${VIEWS[v]}</div>`).join('');
   document.querySelectorAll('.tile[data-stage]').forEach(t => t.classList.toggle('on', t.dataset.stage === cur));
   document.querySelectorAll('.tile .pin').forEach(p => p.classList.toggle('on', f.includes(p.dataset.pin)));
@@ -446,30 +452,42 @@ setInterval(() => {
 let lockSent = null;
 H.on((s) => {
   const t = s.track, on = s.settings && s.settings.lockCover;
-  const k = t && t.cover ? t.key + '|' + on + '|' + t.cover.length : null; // a late, corrected cover is sent again
+  const k = t && t.cover ? t.key + '|' + on + '|' + t.cover.length + '|' + macLockLayout(s.settings) : null; // a late, corrected cover is sent again
   if (!k || k === lockSent) return;
   lockSent = k;
-  if (on) composeLock(t).then(data => window.halo.lockImage(k, data));
+  if (on) composeLock(t, macLockLayout(s.settings)).then(data => window.halo.lockImage(k, data));
 });
-function composeLock(t) {
+// Mac: the picture makes room for what Halo shows on the lock screen (Settings → Lock Screen).
+//  card  - smaller cover lower down, no song name (the card under the clock has it)
+//  stack - almost black, so the big words stand out;  cloud - the cover blurred across the whole screen
+//  plain - nothing of Halo's on the lock screen: cover and song name, kept above your user picture
+function macLockLayout(st) {
+  if (window.halo.platform !== 'darwin') return 'win';
+  if (!st || st.lockWidget === false) return 'plain';
+  return st.lockStyle === 'stack' || st.lockStyle === 'cloud' ? st.lockStyle : 'card';
+}
+const FONT = '"Segoe UI Variable Display", "Segoe UI", -apple-system, system-ui, sans-serif';
+function composeLock(t, layout = 'win') {
   return new Promise((res) => {
     const img = new Image();
     img.onload = () => {
       const W = 1920, Hh = 1080, c = document.createElement('canvas'); c.width = W; c.height = Hh;
       const x = c.getContext('2d');
-      x.filter = 'blur(60px) saturate(1.5) brightness(.55)';
+      x.filter = layout === 'stack' ? 'blur(80px) saturate(1.3) brightness(.2)' : layout === 'cloud' ? 'blur(70px) saturate(1.7) brightness(.62)' : 'blur(60px) saturate(1.5) brightness(.55)';
       x.drawImage(img, -150, -(W + 300 - Hh) / 2 - 150, W + 300, W + 300);
       x.filter = 'none';
       const g = x.createLinearGradient(0, 0, 0, Hh); g.addColorStop(0, 'rgba(0,0,0,.15)'); g.addColorStop(1, 'rgba(0,0,0,.45)');
       x.fillStyle = g; x.fillRect(0, 0, W, Hh);
-      // cover sits below the Windows clock, with rounded corners and a shadow
-      const S = 400, cx = (W - S) / 2, cy = 430;
+      if (layout === 'stack' || layout === 'cloud') { res(c.toDataURL('image/jpeg', 0.92)); return; }
+      // cover sits below the clock, with rounded corners and a shadow
+      const S = layout === 'card' ? 270 : layout === 'plain' ? 340 : 400, cx = (W - S) / 2, cy = layout === 'card' ? 575 : layout === 'plain' ? 360 : 430;
       x.save(); x.shadowColor = 'rgba(0,0,0,.55)'; x.shadowBlur = 60; x.shadowOffsetY = 24;
       x.beginPath(); x.roundRect(cx, cy, S, S, 28); x.fillStyle = '#000'; x.fill(); x.restore();
       x.save(); x.beginPath(); x.roundRect(cx, cy, S, S, 28); x.clip(); x.drawImage(img, cx, cy, S, S); x.restore();
+      if (layout === 'card') { res(c.toDataURL('image/jpeg', 0.92)); return; }
       x.textAlign = 'center'; x.fillStyle = '#fff';
-      x.font = '700 40px "Segoe UI Variable Display", "Segoe UI"'; x.fillText(t.title, W / 2, cy + S + 70, 1400);
-      x.globalAlpha = .75; x.font = '400 26px "Segoe UI Variable Display", "Segoe UI"'; x.fillText(t.artist, W / 2, cy + S + 112, 1400);
+      x.font = `700 40px ${FONT}`; x.fillText(t.title, W / 2, cy + S + 70, 1400);
+      x.globalAlpha = .75; x.font = `400 26px ${FONT}`; x.fillText(t.artist, W / 2, cy + S + 112, 1400);
       res(c.toDataURL('image/jpeg', 0.92));
     };
     img.src = t.cover;

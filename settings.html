@@ -87,9 +87,13 @@
   .swc input { opacity: 0; position: absolute; inset: 0; width: 100%; height: 100%; cursor: pointer; }
   .swl { border: 0; background: rgba(255,255,255,.12); color: #fff; font: inherit; font-size: 12px; padding: 4px 9px; border-radius: 11px; cursor: pointer; }
   .swatches .on { outline: 2px solid #fff; outline-offset: 2px; }
+  #islandFavs .on { background: #fff; color: #111; outline: none; font-weight: 600; }
   .lpv { padding: 18px 16px; font-size: 26px; font-weight: 800; text-align: center; background: linear-gradient(160deg, #1d1530, #08080c); border-radius: 10px; margin: 4px 4px 8px; }
   .lpv .w { background: linear-gradient(90deg, var(--accent) var(--p, 0%), var(--unsung, rgba(255,255,255,.35)) var(--p, 0%)); -webkit-background-clip: text; background-clip: text; color: transparent; }
   .lpv.glow .w { filter: drop-shadow(0 0 7px color-mix(in srgb, var(--accent) 75%, transparent)); }
+  .edgepv { position: relative; height: 150px; border-radius: 12px; overflow: hidden; margin-bottom: 12px; background: radial-gradient(ellipse at 50% 60%, #2a1840, #07070b 70%); display: grid; place-items: center; }
+  .edgepv canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .edgepv > span { font-size: 12.5px; opacity: .65; max-width: 70%; text-align: center; }
   .offset { display: flex; align-items: center; gap: 7px; font-variant-numeric: tabular-nums; }
   .offset b { min-width: 62px; text-align: center; font-weight: 600; }
 
@@ -129,8 +133,13 @@
   .np .t { font-size: 17px; font-weight: 700; } .np .a { opacity: .65; margin-top: 2px; }
   .np .bar { height: 4px; border-radius: 2px; background: rgba(255,255,255,.2); margin-top: 12px; overflow: hidden; }
   .np .bar b { display: block; height: 100%; width: 0; background: #fff; border-radius: 2px; }
-  .np .ctl { display: flex; gap: 8px; margin-top: 10px; }
-  .np .ctl .btn { padding: 5px 11px; }
+  .np .ctl { display: flex; gap: 10px; margin-top: 10px; align-items: center; }
+  .np .ctl .rb { width: 34px; height: 34px; border-radius: 50%; border: 0; padding: 0; display: grid; place-items: center; cursor: pointer;
+    background: rgba(255,255,255,.12); transition: background .15s, transform .1s; }
+  .np .ctl .rb:hover { background: rgba(255,255,255,.22); } .np .ctl .rb:active { transform: scale(.92); }
+  .np .ctl .rb svg { width: 17px; height: 17px; fill: #fff; }
+  .np .ctl .rb.big { width: 42px; height: 42px; background: #fff; } .np .ctl .rb.big svg { width: 22px; height: 22px; fill: #111; }
+  .np .ctl .rb.big:hover { background: #e8e8ea; }
   .keys { display: grid; grid-template-columns: auto 1fr; gap: 7px 14px; padding: 12px 14px; font-size: 12.5px; }
   .keys kbd { font: 600 11.5px inherit; background: rgba(255,255,255,.14); border-radius: 5px; padding: 2px 6px; white-space: nowrap; justify-self: start; }
   .keys span { opacity: .7; }
@@ -146,6 +155,7 @@
   <div class="group">Features</div>
   <div class="item" data-go="island"><span class="ic" style="background:#1c1c1e"><svg viewBox="0 0 24 24"><rect x="3" y="8" width="18" height="8" rx="4"/></svg></span>Island<span class="off" id="off-island"></span></div>
   <div class="item" data-go="lock"><span class="ic" style="background:#5b5f6b"><svg viewBox="0 0 24 24"><path d="M7 10V8a5 5 0 0 1 10 0v2h1a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1v-9a1 1 0 0 1 1-1zm2 0h6V8a3 3 0 0 0-6 0z"/></svg></span>Lock Screen<span class="off" id="off-lock"></span></div>
+  <div class="item" data-go="panel"><span class="ic" style="background:#30a0ff"><svg viewBox="0 0 24 24"><path d="M4 3h6a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1zm2 3v2h2V6zm0 5v2h2v-2zm0 5v2h2v-2zm8-13h5a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1h-5a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1zm1 9v7h3v-7z"/></svg></span>Side Panel<span class="off" id="off-panel"></span></div>
   <div class="item" data-go="spot"><span class="ic" style="background:linear-gradient(135deg,#ff6a88,#8a5cff)"><svg viewBox="0 0 24 24"><path d="M12 2l2.4 6.6L21 11l-6.6 2.4L12 20l-2.4-6.6L3 11l6.6-2.4z"/></svg></span>Spotlight</div>
   <div class="item" data-go="full"><span class="ic" style="background:#0a84ff"><svg viewBox="0 0 24 24"><path d="M4 4h6v2H6v4H4zm10 0h6v6h-2V6h-4zM4 14h2v4h4v2H4zm14 0h2v6h-6v-2h4z"/></svg></span>Full Screen</div>
   <div class="item" data-go="lyrics"><span class="ic" style="background:#30b15a"><svg viewBox="0 0 24 24"><path d="M4 4h16a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H9l-4 4v-4H4a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1zm3 4v2h10V8zm0 4v2h7v-2z"/></svg></span>Lyrics</div>
@@ -167,7 +177,7 @@
     <div class="card hide-in-search"><div class="np"><div class="cv" id="npCover"></div><div style="flex:1;min-width:0">
       <div class="t" id="npTitle">Nothing playing</div><div class="a" id="npArtist">Play something in Spotify or Apple Music</div>
       <div class="bar"><b id="npBar"></b></div>
-      <div class="ctl"><button class="btn" data-cmd="prev">⏮</button><button class="btn" data-cmd="toggle" id="npPlay">⏯</button><button class="btn" data-cmd="next">⏭</button></div>
+      <div class="ctl"><button class="rb" data-cmd="prev" title="Previous"><svg viewBox="0 0 24 24"><path d="M6 6h2v12H6zm3.5 6 8.5 6V6z"/></svg></button><button class="rb big" data-cmd="toggle" id="npPlay" title="Play / pause"></button><button class="rb" data-cmd="next" title="Next"><svg viewBox="0 0 24 24"><path d="M16 6h2v12h-2zM6 18l8.5-6L6 6z"/></svg></button></div>
     </div></div></div>
     <h2>Lyrics for this song</h2>
     <div class="card">
@@ -190,6 +200,8 @@
         <div class="seg" id="islandShow"><button data-v="loaded">Song open</button><button data-v="playing">While playing</button><button data-v="alerts">Only alerts</button></div></div>
       <div class="row"><div>Hovering opens<small>The song and lyric line, or the whole player with buttons and seek bar</small></div>
         <div class="seg" id="islandHover"><button data-v="peek">Song + lyric</button><button data-v="full">Full player</button></div></div>
+      <div class="row"><div>Views in the player<small>Pick up to 4 for the open island. All the others stay one click away under "Views"</small></div>
+        <div class="swatches" id="islandFavs"></div></div>
       <div class="row"><div>Open the island<small>If it opens when the mouse only passes by, pick "After a pause" or "On click"</small></div>
         <div class="seg" id="islandOpen"><button data-v="instant">Instantly</button><button data-v="pause">After a pause</button><button data-v="click">On click</button></div></div>
       <div class="row"><div>Pop out on a new song<small>Opens by itself for a few seconds when the next song starts</small></div><label class="sw"><input type="checkbox" id="songPeek"><i></i></label></div>
@@ -213,17 +225,38 @@
     <h1><span class="ic" style="background:#5b5f6b"><svg viewBox="0 0 24 24"><path d="M7 10V8a5 5 0 0 1 10 0v2h1a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1v-9a1 1 0 0 1 1-1zm2 0h6V8a3 3 0 0 0-6 0z"/></svg></span>Lock Screen</h1>
     <div class="card">
       <div class="row" id="lockWidgetRow" style="display:none"><div>Player on the lock screen</div><label class="sw"><input type="checkbox" id="lockWidget"><i></i></label></div>
+      <div class="row macOnly"><div>Style<small>Card: the song under the clock. Stack and Cloud: the lyrics word by word, big, between the clock and your picture</small></div>
+        <div class="seg" id="lockStyle"><button data-v="card">Card</button><button data-v="stack">Stack</button><button data-v="cloud">Cloud</button></div></div>
+      <div class="row macOnly"><div>Try it<small>Shows it on top of everything for 8 seconds, without locking</small></div><button class="btn" id="lockPreview">Preview</button></div>
       <div class="row"><div id="lockCoverLabel">Album cover as lock screen picture<small>Changes with every song</small></div><label class="sw"><input type="checkbox" id="lockCover"><i></i></label></div>
     </div>
     <div class="cap" id="lockCap">On your real lock screen (Win+L), while music plays.</div>
     <div class="preview pv-lock hide-in-search" id="pvLock" style="margin-top:14px"><div class="shade"></div><div class="date" id="pvDate"></div><div class="time" id="pvTime"></div>
       <div class="mini"><div class="cv" id="pvCover"></div><div><div class="t" id="pvTitle">Song</div><div class="a" id="pvArtist">Artist</div></div></div></div>
     <div class="card" style="margin-top:14px"><div class="row"><div id="restoreLabel">Original lock screen picture</div><button class="btn" id="restoreLock">Restore it</button></div></div>
-    <h2>Halo's Lock view</h2>
-    <div class="card">
+    <h2 class="winOnly">Halo's Lock view</h2>
+    <div class="card winOnly">
       <div class="row"><div>Wallpaper behind Lock view<small>Your desktop picture with a glass player on it. Off: the album's colours</small></div><label class="sw"><input type="checkbox" id="lockWallpaper"><i></i></label></div>
-      <div class="row macOnly"><div>Open when idle<small>Halo's full-screen clock and lyrics while music plays</small></div><label class="sw"><input type="checkbox" id="idleLock"><i></i></label></div>
-      <div class="row macOnly"><div>Idle time</div><div><input type="number" id="idleSeconds" min="15" max="3600" step="15" style="width:76px"> seconds</div></div>
+      <input type="checkbox" id="idleLock" hidden><input type="number" id="idleSeconds" hidden>
+    </div>
+  </div>
+
+  <!-- Side panel -->
+  <div class="page" data-page="panel">
+    <h1><span class="ic" style="background:#30a0ff"><svg viewBox="0 0 24 24"><path d="M4 3h6a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1zm2 3v2h2V6zm0 5v2h2v-2zm0 5v2h2v-2zm8-13h5a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1h-5a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1zm1 9v7h3v-7z"/></svg></span>Side Panel</h1>
+    <div class="cap" style="margin:0 0 12px">Round buttons and a volume slider down the left side: previous, play/pause, next and volume, plus the ones you pick below.</div>
+    <h2>Where</h2>
+    <div class="card">
+      <div class="row"><div>Desktop<small>Touch the left edge of the screen with the mouse and it slides out</small></div><label class="sw"><input type="checkbox" id="panelDesk"><i></i></label></div>
+      <div class="row"><div>Full-screen views<small>Always there on the left; the cover and lyrics move over to make room</small></div><label class="sw"><input type="checkbox" id="panelViews"><i></i></label></div>
+      <div class="row macOnly"><div>Lock screen<small>On the left of the real lock screen (sound output, Bluetooth and share are left out there)</small></div><label class="sw"><input type="checkbox" id="lockStrip"><i></i></label></div>
+    </div>
+    <h2>Buttons</h2>
+    <div class="card">
+      <div class="row"><div>Shuffle and repeat</div><label class="sw"><input type="checkbox" data-item="shuffle"><i></i></label></div>
+      <div class="row"><div>Timer and sleep timer<small>Tap for 5 min to 1 hour, or sleep at the end of the song</small></div><label class="sw"><input type="checkbox" data-item="timer"><i></i></label></div>
+      <div class="row"><div>Sound output and Bluetooth<small>Opens the system's speaker, headphones and Bluetooth settings</small></div><label class="sw"><input type="checkbox" data-item="output"><i></i></label></div>
+      <div class="row"><div>Share and full screen<small>Share the lyric as a picture; open the full-screen view (in a view: switch to the next one)</small></div><label class="sw"><input type="checkbox" data-item="share"><i></i></label></div>
     </div>
   </div>
 
@@ -312,8 +345,15 @@
   <!-- Beat -->
   <div class="page" data-page="beat">
     <h1><span class="ic" style="background:#ff9f0a"><svg viewBox="0 0 24 24"><path d="M3 13h3l2-6 4 12 3-9 2 3h4v2h-5l-1-1.5-3 9L8 11l-1 2H3z"/></svg></span>Beat Glow</h1>
-    <div class="card"><div class="row"><div>Move with the beat<small>Words pulse and the screen edge glows with the music</small></div><label class="sw"><input type="checkbox" id="beat"><i></i></label></div></div>
-    <div class="cap">Listens to your PC's own sound. Nothing leaves your PC.</div>
+    <div class="card" id="beatCard"><div class="row"><div>Move with the beat<small>Words pulse and the screen edge glows with the music</small></div><label class="sw"><input type="checkbox" id="beat"><i></i></label></div></div>
+    <div class="cap" id="beatCap">Listens to your PC's own sound. Nothing leaves your PC.</div>
+    <h2>Edge light</h2>
+    <div class="edgepv hide-in-search"><canvas id="edgePv"></canvas><span>A line of light around the screen in the full-screen views<span class="macOnly"> and on the lock screen</span></span></div>
+    <div class="card">
+      <div class="row"><div>Style<small id="edgeNote">With the beat: the edges glow with the music. Pulse: the line pushes brighter on strong beats. Running light: a bright spark races around the line</small></div>
+        <div class="seg" id="edgeLight"><button data-v="off">Off</button><button data-v="beat" id="edgeBeatBtn">With the beat</button><button data-v="steady">Line</button><button data-v="pulse">Pulse</button><button data-v="run">Running light</button></div></div>
+      <div class="row"><div>Colour</div><div class="seg" id="edgeColor"><button data-v="lyric">Lyric colour</button><button data-v="white">White</button></div></div>
+    </div>
   </div>
 
   <!-- Timers -->
@@ -379,6 +419,11 @@
   <div class="page" data-page="system">
     <h1><span class="ic" style="background:#8e8e93"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/></svg></span>System</h1>
     <div class="card"><div class="row"><div id="autoStartLabel">Start Halo with Windows</div><label class="sw"><input type="checkbox" id="autoStart"><i></i></label></div></div>
+    <h2>Help</h2>
+    <div class="card">
+      <div class="row"><div>Tips<small>Now and then, a short tip about something Halo can do shows in the full-screen views</small></div><label class="sw"><input type="checkbox" id="tips"><i></i></label></div>
+      <div class="row"><div>Welcome tour<small>The quick tour of everything Halo does, from when you installed it</small></div><button class="btn" id="tourBtn">Show tour</button></div>
+    </div>
     <h2>Updates</h2>
     <div class="card">
       <div class="row"><div>New versions<small id="updNote">Downloads in the background and installs when you quit Halo</small></div>
@@ -389,6 +434,7 @@
   </div>
 </main>
 </div>
+<script src="edge.js"></script>
 <script>
 const $ = (id) => document.getElementById(id);
 const set = (k, v) => window.halo.setSetting(k, v);
@@ -452,6 +498,10 @@ function render() {
   $('lpv').style.setProperty('--accent', acc);
   $('lpv').style.setProperty('--unsung', unMode === 'dim' ? 'rgba(255,255,255,.35)' : unMode === 'tint' ? 'color-mix(in srgb, var(--accent) 45%, rgba(255,255,255,.28))' : `color-mix(in srgb, ${un} 75%, transparent)`);
   $('lpv').classList.toggle('glow', !!s.lyricGlow);
+  $('lockStrip').checked = s.lockStrip !== false; $('panelDesk').checked = s.panelDesk !== false; $('panelViews').checked = !!s.panelViews;
+  { const it = Array.isArray(s.panelItems) ? s.panelItems : ['shuffle', 'timer', 'output', 'share']; document.querySelectorAll('[data-item]').forEach(c => c.checked = it.includes(c.dataset.item)); }
+  $('off-panel').textContent = s.panelDesk === false && !s.panelViews && !(MAC && s.lockStrip !== false) ? 'Off' : '';
+  { const f = Array.isArray(s.islandFavs) ? s.islandFavs : ['karaoke', 'lens', 'word']; document.querySelectorAll('#islandFavs [data-fav]').forEach(b => b.classList.toggle('on', f.includes(b.dataset.fav))); }
   for (const [k, d] of [['islandShow', 'loaded'], ['islandHover', 'peek']]) document.querySelectorAll('#' + k + ' button').forEach(b => b.classList.toggle('on', b.dataset.v === (s[k] || d)));
   $('textScale').value = s.textScale || 1;
   document.querySelectorAll('#lensStyle button').forEach(b => b.classList.toggle('on', b.dataset.v === (s.lensStyle || 'focus')));
@@ -459,28 +509,33 @@ function render() {
   $('autoStart').checked = !!s.autoStart;
   $('lockWallpaper').checked = !!s.lockWallpaper;
   if (MAC) {
-    $('beatItem').style.display = 'none'; // needs a newer macOS sound-capture API
+    // no beat on the Mac (needs a newer macOS sound-capture API): the page is only the edge light
+    $('beatItem').lastChild.previousSibling.textContent = 'Edge Light';
+    $('beatCard').style.display = $('beatCap').style.display = $('edgeBeatBtn').style.display = 'none';
+    $('edgeNote').textContent = 'Pulse: the line breathes brighter and softer. Running light: a bright spark races around the line';
     $('realGlassNote').textContent = 'The full-screen views use macOS frosted glass over your windows. The island stays black, like the Dynamic Island.';
     $('lockCoverLabel').innerHTML = 'Album cover as desktop picture<small>The Mac shows it behind the lock screen. Your own picture comes back when you turn this off or quit</small>';
-    $('lockCap').textContent = 'When you lock the Mac (⌃⌘Q) while music plays, a glass card with the song, the lyric line and play/pause shows on the real lock screen. Experimental.';
+    $('lockCap').textContent = 'When you lock the Mac (⌃⌘Q) while music plays, Halo’s player shows on the real lock screen: the card, or the lyrics in Stack or Cloud style, with side controls if you want them. Experimental.';
     $('restoreLabel').textContent = 'Original desktop picture';
     $('notchRow').style.display = '';
     $('lockWidgetRow').style.display = '';
     $('lockWidget').checked = s.lockWidget !== false;
+    document.querySelectorAll('#lockStyle button').forEach(b => b.classList.toggle('on', b.dataset.v === (s.lockStyle || 'card')));
     $('notchIsland').checked = s.notchIsland !== false;
     $('autoStartLabel').textContent = 'Start Halo when you log in';
     document.querySelectorAll('.mod').forEach(m => m.textContent = '⌃⌥');
   }
   $('off-island').textContent = s.island === false ? 'Off' : '';
   $('off-lock').textContent = (s.lockCover === false || !s.lockCover) && !(MAC && s.lockWidget !== false) ? 'Off' : '';
-  $('off-beat').textContent = s.beat === false ? 'Off' : '';
+  $('off-beat').textContent = MAC ? ((s.edgeLight || 'run') === 'off' ? 'Off' : '') : s.beat === false && (s.edgeLight || 'beat') === 'beat' ? 'Off' : '';
+  for (const [k, d] of [['edgeLight', MAC ? 'run' : 'beat'], ['edgeColor', 'lyric']]) document.querySelectorAll('#' + k + ' button').forEach(b => b.classList.toggle('on', b.dataset.v === (s[k] || d)));
   $('realGlass').disabled = !info.glassAvailable;
   if (!info.glassAvailable) $('realGlassNote').textContent = 'Not available on this PC.';
   $('idleSeconds').value = s.idleSeconds || 120;
   for (const [k, d] of [['islandOpen', 'pause'], ['escAction', 'twice']]) document.querySelectorAll('#' + k + ' button').forEach(b => b.classList.toggle('on', b.dataset.v === (s[k] || d)));
   $('songPeek').checked = !!s.songPeek; $('glassHover').checked = !!s.glassHover;
   for (const [k, d] of [['controlBar', 'hover'], ['lyricsExtra', 'off'], ['shareFormat', 'story'], ['autoUpdate', MAC ? 'notify' : 'auto']]) document.querySelectorAll('#' + k + ' button').forEach(b => b.classList.toggle('on', b.dataset.v === (s[k] || d)));
-  for (const k of ['volumeHud', 'batteryAlert', 'islandTimer', 'sleepFade', 'shareCopy']) $(k).checked = s[k] !== false;
+  for (const k of ['volumeHud', 'batteryAlert', 'islandTimer', 'sleepFade', 'shareCopy', 'tips']) $(k).checked = s[k] !== false;
   $('widget').checked = !!s.widget; $('widgetTop').checked = !!s.widgetTop;
   $('translateTo').value = s.translateTo || 'en';
   $('trRow').style.display = s.lyricsExtra === 'translate' ? '' : 'none';
@@ -488,6 +543,7 @@ function render() {
   $('verLabel').innerHTML = `Halo ${info.version}<small>Made by Sriharsha</small>`;
   if (MAC) { $('updNote').textContent = 'Tells you when a new version is out, with a link to download it'; document.querySelector('#autoUpdate [data-v="auto"]').style.display = 'none'; }
   document.querySelectorAll('.macOnly').forEach(r => r.style.display = MAC ? '' : 'none');
+  document.querySelectorAll('.winOnly').forEach(r => r.style.display = MAC ? 'none' : '');
   document.querySelectorAll('#wordBg button').forEach(b => { b.classList.toggle('on', b.dataset.v === (s.wordBg || 'cover')); b.disabled = b.dataset.v === 'custom' && !s.wordBgFile; b.style.opacity = b.disabled ? .35 : ''; });
   $('wordBgName').textContent = s.wordBgFile ? 'Chosen ✓  (a copy is kept in Halo’s folder)' : 'None chosen yet';
   $('glassSize').value = s.glassSize || 1;
@@ -517,7 +573,7 @@ function showTrack(s) {
   $('npArtist').textContent = t ? t.artist : 'Play something in Spotify or Apple Music';
   $('pvTitle').textContent = document.querySelector('.pv-island .t').textContent = t ? t.title : 'Song';
   $('pvArtist').textContent = t ? t.artist : 'Artist';
-  $('npPlay').textContent = s && s.playing ? '⏸' : '▶';
+  $('npPlay').innerHTML = s && s.playing ? '<svg viewBox="0 0 24 24"><path d="M6 5h4v14H6zm8 0h4v14h-4z"/></svg>' : '<svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>';
   if (info) paintWordPreview();
 }
 function tick() {
@@ -537,6 +593,26 @@ document.querySelectorAll('#lyricUnsung button').forEach(b => b.onclick = () => 
 $('unsungColor').value = '#7f8cff';
 $('unsungColor').oninput = (e) => set('lyricUnsung', e.target.value);
 $('lyricGlow').onchange = (e) => set('lyricGlow', e.target.checked);
+const FAV_VIEWS = { karaoke: 'Flow', lens: 'Lens', 'lens-liquid': 'Glass', stars: 'Stars', word: 'Spotlight', terminal: 'Terminal', turntable: 'Turntable', sleeve: 'Sleeve', lock: 'Lock' };
+if (MAC) delete FAV_VIEWS.lock;
+$('islandFavs').innerHTML = Object.entries(FAV_VIEWS).map(([v, n]) => `<button class="swl" data-fav="${v}">${n}</button>`).join('');
+document.querySelectorAll('#islandFavs [data-fav]').forEach(b => b.onclick = () => {
+  const cur = Array.isArray(info.settings.islandFavs) ? info.settings.islandFavs : ['karaoke', 'lens', 'word'], v = b.dataset.fav;
+  set('islandFavs', cur.includes(v) ? cur.filter(x => x !== v) : [...cur, v].slice(-4));
+});
+document.querySelectorAll('#lockStyle button').forEach(b => b.onclick = () => set('lockStyle', b.dataset.v));
+$('lockStrip').onchange = (e) => set('lockStrip', e.target.checked);
+$('panelDesk').onchange = (e) => set('panelDesk', e.target.checked);
+$('panelViews').onchange = (e) => set('panelViews', e.target.checked);
+document.querySelectorAll('[data-item]').forEach(c => c.onchange = () => set('panelItems', [...document.querySelectorAll('[data-item]')].filter(x => x.checked).map(x => x.dataset.item)));
+for (const k of ['edgeLight', 'edgeColor']) document.querySelectorAll('#' + k + ' button').forEach(b => b.onclick = () => set(k, b.dataset.v));
+// live preview of the edge light (the "with the beat" style shows as a pulse here: no music to listen to)
+const edgePv = HaloEdge($('edgePv'), () => {
+  const s = (info && info.settings) || {}, m = s.edgeLight || (MAC ? 'run' : 'beat');
+  return { mode: m === 'beat' ? 'pulse' : m, color: s.edgeColor === 'white' ? '#fff' : (s.color && s.color.startsWith('#') ? s.color : '#8a5cff'), playing: true, radius: 12 };
+});
+(function edgeLoop() { if ($('edgePv').offsetParent) edgePv(); requestAnimationFrame(edgeLoop); })();
+$('lockPreview').onclick = () => set('lockPreview', Date.now());
 for (const k of ['islandShow', 'islandHover']) document.querySelectorAll('#' + k + ' button').forEach(b => b.onclick = () => set(k, b.dataset.v));
 $('textScale').oninput = (e) => set('textScale', +e.target.value);
 document.querySelectorAll('#lensStyle button').forEach(b => b.onclick = () => set('lensStyle', b.dataset.v));
@@ -545,7 +621,8 @@ document.querySelectorAll('#wordBg button').forEach(b => b.onclick = () => set('
 for (const k of ['islandOpen', 'escAction']) document.querySelectorAll('#' + k + ' button').forEach(b => b.onclick = () => set(k, b.dataset.v));
 $('pickWordBg').onclick = () => window.halo.pickWordBg();
 for (const k of ['controlBar', 'lyricsExtra', 'shareFormat', 'autoUpdate']) document.querySelectorAll('#' + k + ' button').forEach(b => b.onclick = () => set(k, b.dataset.v));
-for (const k of ['volumeHud', 'batteryAlert', 'islandTimer', 'sleepFade', 'shareCopy', 'widget', 'widgetTop']) $(k).onchange = (e) => set(k, e.target.checked);
+for (const k of ['volumeHud', 'batteryAlert', 'islandTimer', 'sleepFade', 'shareCopy', 'widget', 'widgetTop', 'tips']) $(k).onchange = (e) => set(k, e.target.checked);
+$('tourBtn').onclick = () => window.halo.welcome('open');
 $('translateTo').onchange = (e) => set('translateTo', e.target.value);
 document.querySelectorAll('#timerBtns button').forEach(b => b.onclick = () => window.halo.timer(+b.dataset.v));
 document.querySelectorAll('#sleepBtns button').forEach(b => b.onclick = () => window.halo.sleep(b.dataset.v === 'song' ? 'song' : +b.dataset.v));

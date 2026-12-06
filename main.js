@@ -18,17 +18,18 @@ const settingsFile = () => path.join(app.getPath('userData'), 'settings.json');
 const defaults = { island: true, idleLock: true, idleSeconds: 120, color: 'album', stageMode: 'karaoke', lockCover: true,
   lensStyle: 'focus', glassPanels: true, blobs: true, beat: true, textScale: 1, offsets: {},
   islandDisplay: null, stageDisplay: null, autoStart: false, realGlass: true, globalOffset: 0, flowCard: true, glassSize: 1, lockWallpaper: false, wordBg: 'cover', wordBgFile: null, wordBgVer: 0,
-  islandOpen: 'pause', islandShow: 'loaded', islandHover: 'peek', islandFavs: ['karaoke', 'lens', 'word'], songPeek: false,
-  lyricUnsung: 'dim', lyricGlow: false, glassHover: false, escAction: 'twice',
+  islandOpen: 'pause', islandShow: 'loaded', islandHover: 'peek', islandFavs: ['karaoke', 'word'], songPeek: false,
+  lyricUnsung: 'dim', lyricGlow: false, panelDesk: false, panelViews: false, panelItems: ['shuffle', 'timer', 'output', 'share'], edgeLight: 'off', edgeColor: 'lyric', tourSeen: false, tips: true, tipNext: 0, tipAt: 0, glassHover: false, escAction: 'twice',
   controlBar: 'hover', lyricsExtra: 'off', translateTo: 'en', shareFormat: 'story', shareCopy: true,
   widget: false, widgetTop: false, widgetPos: null, volumeHud: true, batteryAlert: true, islandTimer: true,
   sleepFade: true, sleepMinutes: 30, autoUpdate: IS_MAC ? 'notify' : 'auto' };
-if (IS_MAC) Object.assign(defaults, { beat: false, lockCover: false, lockWallpaper: true, notchIsland: true, idleLock: false, lockWidget: true });
+if (IS_MAC) Object.assign(defaults, { beat: false, lockCover: false, lockWallpaper: true, notchIsland: true, idleLock: false, lockWidget: true, lockStyle: 'card', lockStrip: false });
 let settings = { ...defaults };
 function loadSettings() {
   try { settings = { ...defaults, ...JSON.parse(fs.readFileSync(settingsFile(), 'utf8')) }; } catch { }
   if (IS_MAC) settings.beat = false; // listening to the Mac's own sound needs a newer macOS capture API
-  if (!IS_MAC) settings.idleLock = false; // Windows: Halo never locks by itself; only Win+L locks
+  settings.idleLock = false; // Halo never opens a lock view by itself (Windows: only Win+L locks; Mac: the real lock screen has the player)
+  if (IS_MAC && settings.stageMode === 'lock') settings.stageMode = 'karaoke';
 }
 function saveSettings() { try { fs.writeFileSync(settingsFile(), JSON.stringify(settings, null, 2)); } catch { } broadcast('settings', settings); }
 
@@ -150,6 +151,7 @@ function handleState(s) {
   }
   if (s.cover) { track.cover = s.cover; changed = true; }
   if (s.dur && s.dur !== track.dur) { track.dur = s.dur; changed = true; }
+  if (s.shuffle !== undefined && (s.shuffle !== track.shuffle || s.repeat !== track.repeat)) { track.shuffle = !!s.shuffle; track.repeat = s.repeat || 'None'; changed = true; }
 
   const now = Date.now();
   let target;
@@ -192,7 +194,7 @@ function clockEstimate(s, fresh) {
 }
 
 function payload() {
-  return { track, playing, basePos, baseAt, lyrics: viewLyrics(), settings, timers: { timerEnd, timerMins, sleepEnd, sleepSong: !!sleepSong }, update: updateInfo };
+  return { track, playing, basePos, baseAt, lyrics: viewLyrics(), settings, timers: { timerEnd, timerMins, sleepEnd, sleepSong: !!sleepSong }, update: updateInfo, volume };
 }
 
 // ---------- volume, timer, sleep timer ----------
@@ -204,7 +206,9 @@ function onVolume(s) {
   const first = volume === null;
   volume = { v: s.v, mute: !!s.mute };
   if (!first && !fading && settings.volumeHud !== false) islandEvent({ kind: 'volume', v: s.v, mute: !!s.mute });
+  broadcast('volume', volume);
 }
+ipcMain.on('set-volume', (_, v) => { v = Math.max(0, Math.min(100, Math.round(+v || 0))); setVolume(v); volume = { v, mute: false }; broadcast('volume', volume); });
 function setVolume(v) { if (IS_MAC) macMedia.setVolume(v); else if (helper && helper.stdin.writable) helper.stdin.write('vol ' + Math.round(v) + '\n'); }
 function startTimer(min) {
   clearTimeout(timerHandle); timerEnd = 0;
@@ -365,7 +369,7 @@ async function translateLyrics(key, lyr, lang) {
   } catch (e) { console.error('[translate]', e.message); translations.set(tkey, 'failed'); setTimeout(() => translations.delete(tkey), 60000); }
   if (track && track.key === key) pushAll();
 }
-function pushAll() { broadcast('state', payload()); }
+function pushAll() { broadcast('state', payload()); if (typeof syncDeskPanel === 'function' && app.isReady()) syncDeskPanel(); }
 function broadcast(ch, data) {
   for (const w of BrowserWindow.getAllWindows()) if (!w.isDestroyed()) w.webContents.send(ch, data);
 }
@@ -480,6 +484,8 @@ function sendCmd(cmd) {
   // Optimistic local update so the UI reacts instantly.
   if (cmd === 'toggle' && track) { basePos = currentPos(); baseAt = Date.now(); playing = !playing; pushAll(); }
   if (cmd.startsWith('seek ')) { basePos = +cmd.split(' ')[1]; baseAt = Date.now(); pushAll(); }
+  if (cmd === 'shuffle' && track) { track.shuffle = !track.shuffle; pushAll(); }
+  if (cmd === 'repeat' && track) { track.repeat = track.repeat === 'List' ? 'Track' : track.repeat === 'Track' ? 'None' : 'List'; pushAll(); }
 }
 
 // ---------- Windows lock screen picture ----------
@@ -526,9 +532,9 @@ ipcMain.handle('island-shape', () => islandShape());
 function displayById(id) {
   return screen.getAllDisplays().find(d => String(d.id) === String(id)) || screen.getPrimaryDisplay();
 }
-// The island can't be dragged off the screen: the open player (490 x 252, centred in the 520-wide window,
+// The island can't be dragged off the screen: the open player (490 x 238, centred in the 520-wide window,
 // 6 px from its top) always stays inside the work area (above the taskbar) of the screen it is on.
-const PILL_X = (ISLAND_W - 490) / 2, PILL_TOP = 6, PILL_H = 252;
+const PILL_X = (ISLAND_W - 490) / 2, PILL_TOP = 6, PILL_H = 238;
 function keepOnScreen(x, y) {
   const wa = screen.getDisplayNearestPoint({ x: Math.round(x + ISLAND_W / 2), y: Math.round(y + PILL_TOP + 18) }).workArea;
   return {
@@ -557,7 +563,7 @@ ipcMain.on('island-drag', (_, phase, dx, dy) => {
 // macOS draws its lock screen above every normal window. Halo puts a small window in its own "space" at the
 // lock screen's level, using SkyLight, the private framework the window server itself uses (the same trick
 // other lock-screen widgets use). Private API: wrapped so any failure only means no card, never a crash.
-let lockCard = null, sky = null, skySpace = 0;
+let sky = null, skySpace = 0;
 function skyLight() {
   if (sky !== null) return sky;
   sky = false;
@@ -598,29 +604,83 @@ function putOnLockScreen(win) {
     return true;
   } catch (e) { console.error('[lockcard]', e.message); return false; }
 }
-function lockCardWindow() {
-  if (lockCard && !lockCard.isDestroyed()) return lockCard;
-  const W = 380, Hh = 184, { bounds } = screen.getPrimaryDisplay();
-  lockCard = new BrowserWindow({
-    width: W, height: Hh, x: Math.round(bounds.x + (bounds.width - W) / 2), y: Math.round(bounds.y + bounds.height * .16),
-    frame: false, transparent: true, resizable: false, movable: false, skipTaskbar: true, focusable: false,
-    hasShadow: false, show: false, alwaysOnTop: true,
-    vibrancy: 'hud', visualEffectState: 'active', backgroundColor: '#00000000',
+// Three windows can go on the lock screen (Settings → Lock Screen):
+//  card   - the Now Playing card, under the clock
+//  lyrics - the lyrics, big, between the clock and your picture ("Stack" or "Cloud" style); clicks go through it
+//  strip  - round buttons and a volume slider at the left edge
+const lockWins = {};
+function lockGeo(kind) {
+  const { bounds: b } = screen.getPrimaryDisplay(), r = Math.round;
+  if (kind === 'card') return { width: 400, height: 168, x: r(b.x + (b.width - 400) / 2), y: r(b.y + b.height * .30) };
+  if (kind === 'lyrics') return { width: b.width, height: r(b.height * .48), x: b.x, y: r(b.y + b.height * .30) };
+  if (kind === 'edge') return { width: b.width, height: b.height, x: b.x, y: b.y };
+  return { width: 132, height: 240, x: r(b.x + Math.max(24, b.width * .03)), y: r(b.y + (b.height - 240) / 2) };
+}
+function lockWin(kind) {
+  const old = lockWins[kind]; if (old && !old.isDestroyed()) return old;
+  const w = new BrowserWindow({
+    ...lockGeo(kind), frame: false, transparent: true, resizable: false, movable: false, skipTaskbar: true, focusable: false,
+    hasShadow: false, show: false, alwaysOnTop: true, backgroundColor: '#00000000',
+    ...(kind === 'card' && IS_MAC ? { vibrancy: 'hud', visualEffectState: 'active' } : {}),
     webPreferences: { preload: path.join(__dirname, 'preload.js'), backgroundThrottling: false },
   });
-  lockCard.setAlwaysOnTop(true, 'screen-saver');
-  lockCard.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
-  lockCard.loadFile('lockcard.html');
-  lockCard.on('closed', () => { lockCard = null; });
-  return lockCard;
+  w.setAlwaysOnTop(true, 'screen-saver');
+  w.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
+  if (kind === 'lyrics' || kind === 'edge') w.setIgnoreMouseEvents(true);
+  if (kind === 'card') w.loadFile('lockcard.html', { query: { lock: '1' } }); else w.loadFile('lockfx.html', { query: { part: kind } });
+  w.on('closed', () => { lockWins[kind] = null; });
+  return (lockWins[kind] = w);
 }
+const lockKinds = () => [...(settings.edgeLight && settings.edgeLight !== 'off' ? ['edge'] : []), settings.lockStyle === 'stack' || settings.lockStyle === 'cloud' ? 'lyrics' : 'card', ...(settings.lockStrip !== false ? ['strip'] : [])];
 function showLockCard(force) {
-  if (!IS_MAC || (!force && settings.lockWidget === false) || !track) return;
-  const w = lockCardWindow();
-  const go = () => { w.showInactive(); putOnLockScreen(w); setTimeout(() => putOnLockScreen(w), 400); pushAll(); };
-  if (w.webContents.isLoading()) w.webContents.once('did-finish-load', go); else go();
+  if ((!IS_MAC && !force) || (!force && settings.lockWidget === false) || !track) return;
+  const kinds = lockKinds();
+  for (const k of ['edge', 'card', 'lyrics', 'strip']) if (!kinds.includes(k) && lockWins[k] && !lockWins[k].isDestroyed()) lockWins[k].hide();
+  for (const k of kinds) {
+    const w = lockWin(k);
+    const go = () => { w.showInactive(); if (IS_MAC) { putOnLockScreen(w); setTimeout(() => putOnLockScreen(w), 400); } pushAll(); };
+    if (w.webContents.isLoading()) w.webContents.once('did-finish-load', go); else go();
+  }
 }
-function hideLockCard() { if (lockCard && !lockCard.isDestroyed()) lockCard.hide(); }
+function hideLockCard() { for (const w of Object.values(lockWins)) if (w && !w.isDestroyed()) w.hide(); }
+// The card and the desktop widget fit their window to the card's real height (no empty space at the bottom).
+ipcMain.on('card-size', (e, h, width) => {
+  const w = BrowserWindow.fromWebContents(e.sender); h = Math.round(+h);
+  if (!w || w.isDestroyed() || w === panelWin || !(h > 60 && h < 700)) return;
+  const [cw, ch] = w.getContentSize(), nw = width > 40 && width < 600 ? Math.round(+width) : cw;
+  if (ch === h && cw === nw) return;
+  w.setContentSize(nw, h);
+  if (w === lockWins.strip) { const { bounds: b } = screen.getPrimaryDisplay(); w.setPosition(Math.round(b.x + Math.max(24, b.width * .03)), Math.round(b.y + (b.height - h) / 2)); }
+});
+// Side panel buttons for the system's sound output and Bluetooth settings
+ipcMain.on('open-sys', (_, k) => {
+  const url = IS_MAC ? (k === 'bluetooth' ? 'x-apple.systempreferences:com.apple.BluetoothSettings' : 'x-apple.systempreferences:com.apple.Sound-Settings.extension')
+    : (k === 'bluetooth' ? 'ms-settings:bluetooth' : 'ms-settings:sound');
+  shell.openExternal(url);
+});
+
+// ---------- side panel at the left edge of the desktop ----------
+// A see-through strip down the left edge; the panel slides out when the mouse touches the edge.
+let panelWin = null;
+function syncDeskPanel() {
+  const want = settings.panelDesk !== false && !!track && !(stage && !stage.isDestroyed() && stage.isVisible());
+  if (!want) { if (panelWin && !panelWin.isDestroyed() && panelWin.isVisible()) panelWin.hide(); return; }
+  if (!panelWin || panelWin.isDestroyed()) {
+    const wa = screen.getPrimaryDisplay().workArea;
+    panelWin = new BrowserWindow({ x: wa.x, y: wa.y, width: 170, height: wa.height, frame: false, transparent: true, resizable: false, movable: false,
+      skipTaskbar: true, alwaysOnTop: true, hasShadow: false, focusable: false, show: false, backgroundColor: '#00000000',
+      webPreferences: { preload: path.join(__dirname, 'preload.js') } });
+    panelWin.setAlwaysOnTop(true, 'floating');
+    panelWin.setVisibleOnAllWorkspaces(true);
+    panelWin.setIgnoreMouseEvents(true, { forward: true });
+    panelWin.loadFile('lockfx.html', { query: { part: 'desk' } });
+    panelWin.once('ready-to-show', () => syncDeskPanel());
+    panelWin.on('closed', () => { panelWin = null; });
+    return;
+  }
+  if (!panelWin.isVisible() && !panelWin.webContents.isLoading()) panelWin.showInactive();
+}
+ipcMain.on('panel-mouse', (_, inside) => { if (panelWin && !panelWin.isDestroyed()) panelWin.setIgnoreMouseEvents(!inside, { forward: true }); });
 
 function createIsland() {
   const { bounds } = screen.getPrimaryDisplay();
@@ -644,13 +704,14 @@ function createIsland() {
 }
 
 function openStage(mode) {
+  if (IS_MAC && (mode === 'lock' || (!mode && settings.stageMode === 'lock'))) mode = 'karaoke'; // Mac: the real lock screen has the player, so no Lock view
   if (mode === 'lens-liquid') { mode = 'lens'; settings.lensStyle = 'liquid'; }
   else if (mode === 'lens') settings.lensStyle = 'focus';
   if (mode) { settings.stageMode = mode; saveSettings(); }
   const lockLike = settings.stageMode === 'lock';
   if (stage && !stage.isDestroyed()) {
     stage.setAlwaysOnTop(lockLike, 'screen-saver');
-    stage.show(); stage.focus();
+    stage.show(); stage.focus(); syncDeskPanel();
     return;
   }
   const { bounds } = displayById(settings.stageDisplay);
@@ -663,8 +724,8 @@ function openStage(mode) {
   if (lockLike) stage.setAlwaysOnTop(true, 'screen-saver');
   stage.loadFile('stage.html');
   watchAffinity(stage);
-  stage.once('ready-to-show', () => { if (IS_MAC) { stage.setSimpleFullScreen(true); applyAffinity(stage); } stage.show(); stage.focus(); });
-  stage.on('closed', () => { stage = null; });
+  stage.once('ready-to-show', () => { if (IS_MAC) { stage.setSimpleFullScreen(true); applyAffinity(stage); } stage.show(); stage.focus(); syncDeskPanel(); });
+  stage.on('closed', () => { stage = null; syncDeskPanel(); });
 }
 // F key / Esc setting: switch the full-screen views between full screen and a normal window.
 function toggleStageWindow() {
@@ -736,7 +797,7 @@ function buildMenu() {
       stageItem('Turntable', 'turntable'),
       stageItem('Sleeve', 'sleeve'),
     ] },
-    stageItem(IS_MAC ? 'Lock view   (⌃⌥L)' : 'Lock view   (Ctrl+Alt+L)', 'lock'),
+    ...(IS_MAC ? [] : [stageItem('Lock view   (Ctrl+Alt+L)', 'lock')]),
     { label: IS_MAC ? 'Album cover on lock screen and desktop' : 'Album cover on Windows lock screen', type: 'checkbox', checked: settings.lockCover, click: (m) => {
       settings.lockCover = m.checked; saveSettings();
       if (m.checked) { backupLockScreen(); broadcast('lock-refresh'); } else restoreLockScreen();
@@ -744,7 +805,7 @@ function buildMenu() {
     { label: IS_MAC ? 'Restore my original desktop picture' : 'Restore my original lock screen picture', click: () => { settings.lockCover = false; saveSettings(); restoreLockScreen(); buildMenu(); } },
     ...(IS_MAC ? [
       { label: 'Player on the Mac lock screen', type: 'checkbox', checked: settings.lockWidget !== false, click: (m) => applySetting('lockWidget', m.checked) },
-      { label: 'Preview lock-screen player (5 s)', enabled: !!track, click: () => { showLockCard(true); setTimeout(hideLockCard, 5000); } },
+      { label: 'Preview lock-screen player (8 s)', enabled: !!track, click: () => { showLockCard(true); setTimeout(hideLockCard, 8000); } },
     ] : []),
     { label: 'Show lock view when idle while music plays', type: 'checkbox', checked: settings.idleLock, click: (m) => { settings.idleLock = m.checked; saveSettings(); } },
     { label: 'Lyric colour', submenu: [
@@ -773,8 +834,9 @@ function buildMenu() {
 let settingsWin = null;
 // Real frosted glass behind the Settings window: macOS vibrancy, or Windows 11's acrylic (22H2, build 22621, and newer).
 const nativeGlass = IS_MAC || (process.platform === 'win32' && +require('os').release().split('.')[2] >= 22621);
-function openSettings() {
-  if (settingsWin && !settingsWin.isDestroyed()) { settingsWin.show(); settingsWin.focus(); return; }
+function openSettings(page) {
+  const goTo = () => { if (page && typeof page === 'string' && /^\w+$/.test(page)) settingsWin.webContents.executeJavaScript(`go('${page}')`).catch(() => {}); };
+  if (settingsWin && !settingsWin.isDestroyed()) { settingsWin.show(); settingsWin.focus(); goTo(); return; }
   settingsWin = new BrowserWindow({
     width: 900, height: 700, minWidth: 720, minHeight: 460, title: 'Halo Settings', backgroundColor: '#1b2436', autoHideMenuBar: true, resizable: true,
     ...(IS_MAC ? { titleBarStyle: 'hiddenInset', trafficLightPosition: { x: 18, y: 20 }, vibrancy: 'under-window', visualEffectState: 'active', backgroundColor: '#00000000' }
@@ -782,6 +844,7 @@ function openSettings() {
     icon: trayIcon(), webPreferences: { preload: path.join(__dirname, 'preload.js') },
   });
   settingsWin.loadFile('settings.html');
+  settingsWin.webContents.once('did-finish-load', goTo);
   settingsWin.on('closed', () => { settingsWin = null; });
 }
 function setAutoStart(on) {
@@ -810,6 +873,9 @@ function applySetting(k, v) {
   if (k === 'widgetTop' && widget && !widget.isDestroyed()) widget.setAlwaysOnTop(!!v);
   if (k === 'autoUpdate' && v !== 'off') setTimeout(() => checkUpdates(false), 500);
   if (k === 'lockWidget' && !v) hideLockCard();
+  if (k === 'panelDesk') syncDeskPanel();
+  if (k === 'lockPreview') { delete settings.lockPreview; showLockCard(true); setTimeout(hideLockCard, 8000); }
+  if (k === 'lockStyle' || k === 'lockStrip' || k === 'edgeLight') { const vis = Object.values(lockWins).some(w => w && !w.isDestroyed() && w.isVisible()); if (vis) showLockCard(true); }
   saveSettings(); buildMenu();
 }
 function nudge(d) {
@@ -821,7 +887,18 @@ function nudge(d) {
 }
 ipcMain.on('nudge', (_, d) => nudge(+d || 0));
 ipcMain.on('set-setting', (_, k, v) => applySetting(String(k), v));
-ipcMain.on('open-settings', () => openSettings());
+ipcMain.on('open-settings', (_, page) => openSettings(page));
+// ---------- welcome tour: shown once after installing (and again from Settings → System) ----------
+let welcomeWin = null;
+function openWelcome() {
+  if (welcomeWin && !welcomeWin.isDestroyed()) { welcomeWin.show(); welcomeWin.focus(); return; }
+  welcomeWin = new BrowserWindow({ width: 620, height: 500, frame: false, transparent: true, resizable: false, maximizable: false, alwaysOnTop: true, skipTaskbar: false,
+    title: 'Welcome to Halo', backgroundColor: '#00000000', hasShadow: false, show: false, icon: trayIcon(), webPreferences: { preload: path.join(__dirname, 'preload.js') } });
+  welcomeWin.loadFile('welcome.html');
+  welcomeWin.once('ready-to-show', () => { welcomeWin.show(); welcomeWin.focus(); });
+  welcomeWin.on('closed', () => { welcomeWin = null; if (!settings.tourSeen) { settings.tourSeen = true; saveSettings(); } });
+}
+ipcMain.on('welcome', (_, a) => { if (a === 'open') return openWelcome(); if (a === 'done' && welcomeWin && !welcomeWin.isDestroyed()) welcomeWin.close(); });
 ipcMain.handle('settings-info', () => ({
   settings, platform: process.platform, glassAvailable, nativeGlass, version: app.getVersion(), track: track && { key: track.key, title: track.title, artist: track.artist },
   displays: screen.getAllDisplays().map((d, i) => ({
@@ -844,6 +921,7 @@ app.whenReady().then(() => {
   if (settings.autoStart) setAutoStart(true);
   createIsland();
   if (settings.widget) setTimeout(() => showWidget(true), 1200);
+  if (!settings.tourSeen && !process.env.HALO_SHOTS) setTimeout(openWelcome, 2500);
   if (app.isPackaged) { setTimeout(() => checkUpdates(false), 20000); setInterval(() => checkUpdates(false), 6 * 3600e3); }
   startHelper();
   if (settings.lockCover) setTimeout(backupLockScreen, 1500);
@@ -853,7 +931,7 @@ app.whenReady().then(() => {
   tray.on('click', () => openStage());
   setInterval(buildMenu, 5000); // keep the "now playing" label fresh
 
-  globalShortcut.register('Control+Alt+L', () => openStage('lock'));
+  if (!IS_MAC) globalShortcut.register('Control+Alt+L', () => openStage('lock'));
   globalShortcut.register('Control+Alt+K', () => openStage(settings.stageMode === 'lock' ? 'karaoke' : undefined));
   globalShortcut.register('Control+Alt+Space', () => sendCmd('toggle'));
   globalShortcut.register('Control+Alt+[', () => nudge(250));
@@ -1026,6 +1104,77 @@ app.whenReady().then(() => {
       await ij("setMode('full')"); await wait(800); await shot(island, 's1-full-gold');
       closeStage(); openSettings(); await wait(2500);
       for (const pg of ['island', 'lyrics']) { settingsWin.show(); settingsWin.focus(); settingsWin.moveTop(); await settingsWin.webContents.executeJavaScript(`go('${pg}')`); await wait(800); await shot(settingsWin, 's1-set-' + pg); }
+    }
+    if (process.env.HALO_SHOT_PANEL) { // side panel: in views, the timer list, on the desktop edge, on the lock screen, Settings
+      const log = (...a) => fs.appendFileSync(path.join(dir, 'panel.log'), a.map(x => typeof x === 'string' ? x : JSON.stringify(x)).join(' ') + '\n');
+      const grab = async (name) => { const src = await desktopCapturer.getSources({ types: ['screen'], thumbnailSize: screen.getPrimaryDisplay().size }); if (src[0]) fs.writeFileSync(path.join(dir, name + '.png'), src[0].thumbnail.toPNG()); };
+      const shot = async (w, name) => { if (!w || w.isDestroyed()) return log('no window for', name); w.webContents.invalidate(); await wait(300); fs.writeFileSync(path.join(dir, name + '.png'), (await w.webContents.capturePage()).toPNG()); };
+      log('track', track && track.title, 'shuffle', track && track.shuffle, 'repeat', track && track.repeat, 'volume', volume);
+      applySetting('panelViews', true);
+      for (const m of ['karaoke', 'turntable', 'word', 'lens']) { openStage(m); await wait(2600); await shot(stage, 'p-view-' + m); }
+      log('view --pl', await stage.webContents.executeJavaScript("getComputedStyle(document.body).getPropertyValue('--pl')"));
+      await stage.webContents.executeJavaScript("document.querySelector('#sidepanel [data-m=\"timer\"]').click()"); await wait(500); await shot(stage, 'p-view-timermenu');
+      await stage.webContents.executeJavaScript("document.querySelector('#sidepanel .hp-menu .bk').click()");
+      applySetting('panelViews', false); closeStage(); await wait(1500);
+      log('desk panel', !!panelWin, panelWin && panelWin.isVisible(), panelWin && panelWin.getBounds());
+      if (panelWin) { await panelWin.webContents.executeJavaScript("document.body.classList.add('out')"); await wait(900); await grab('p-desk'); await panelWin.webContents.executeJavaScript("document.body.classList.remove('out')"); }
+      applySetting('lockStyle', 'card'); showLockCard(true); await wait(2500); await grab('p-lock');
+      log('lock strip', lockWins.strip && lockWins.strip.getBounds()); hideLockCard();
+      openSettings(); await wait(2500); settingsWin.show(); settingsWin.focus(); settingsWin.moveTop();
+      await settingsWin.webContents.executeJavaScript(`document.querySelectorAll('.macOnly').forEach(r => r.style.display = ''); go('panel')`); await wait(800); await shot(settingsWin, 'p-settings');
+    }
+    if (process.env.HALO_SHOT_WELCOME) { // the welcome tour, a tip in a view, and Settings → System
+      const shot = async (w, name) => { if (!w || w.isDestroyed()) return; w.webContents.invalidate(); await wait(300); fs.writeFileSync(path.join(dir, name + '.png'), (await w.webContents.capturePage()).toPNG()); };
+      fs.writeFileSync(path.join(dir, 'w-defaults.json'), JSON.stringify({ edgeLight: settings.edgeLight, panelDesk: settings.panelDesk, islandFavs: settings.islandFavs, tourSeen: settings.tourSeen }));
+      openWelcome(); await wait(2000);
+      for (let k = 0; k < 6; k++) { await welcomeWin.webContents.executeJavaScript('goStep(' + k + ')'); await wait(700); await shot(welcomeWin, 'w-step' + k); }
+      await welcomeWin.webContents.executeJavaScript("document.getElementById('next').click()"); await wait(800);
+      fs.appendFileSync(path.join(dir, 'w-defaults.json'), ' after done: tourSeen ' + settings.tourSeen + ' window ' + !!welcomeWin);
+      closeStage(); await wait(1000); applySetting('tipAt', 0); saveSettings(); openStage('karaoke'); await wait(8000); await shot(stage, 'w-tip'); closeStage(); await wait(800);
+      openSettings('system'); await wait(2500); await shot(settingsWin, 'w-settings');
+    }
+    if (process.env.HALO_SHOT_EDGE) { // edge light styles in a full-screen view, then the Settings page
+      const shot = async (w, name) => { if (!w || w.isDestroyed()) return; w.webContents.invalidate(); await wait(300); fs.writeFileSync(path.join(dir, name + '.png'), (await w.webContents.capturePage()).toPNG()); };
+      for (const m of ['run', 'steady', 'pulse']) { applySetting('edgeLight', m); openStage('karaoke'); await wait(2500); await shot(stage, 'e-' + m); if (m === 'run') { await wait(700); await shot(stage, 'e-run-2'); } }
+      applySetting('edgeLight', 'beat'); closeStage();
+      openSettings(); await wait(2500); settingsWin.show(); settingsWin.focus(); settingsWin.moveTop();
+      applySetting('edgeLight', 'run'); await settingsWin.webContents.executeJavaScript(`go('beat')`); await wait(1200); await shot(settingsWin, 'e-settings');
+      applySetting('edgeLight', 'beat');
+    }
+    if (process.env.HALO_SHOT_LOCK) { // Mac lock screen layers, over a pretend lock screen (clock and user picture drawn like macOS)
+      const log = (...a) => fs.appendFileSync(path.join(dir, 'lock.log'), a.map(x => typeof x === 'string' ? x : JSON.stringify(x)).join(' ') + '\n');
+      const grab = async (name) => { const src = await desktopCapturer.getSources({ types: ['screen'], thumbnailSize: screen.getPrimaryDisplay().size }); if (src[0]) fs.writeFileSync(path.join(dir, name + '.png'), src[0].thumbnail.toPNG()); };
+      const shot = async (w, name) => { if (!w || w.isDestroyed()) return log('no window for', name); w.webContents.invalidate(); await wait(300); fs.writeFileSync(path.join(dir, name + '.png'), (await w.webContents.capturePage()).toPNG()); };
+      log('track', track && track.title, 'lyrics', lyrics.status, lyrics.lines.length);
+      await island.webContents.executeJavaScript("setMode('full')"); await wait(900); await shot(island, 'k-island-full');
+      await island.webContents.executeJavaScript("pill.classList.add('viewing')"); await wait(700); await shot(island, 'k-island-views');
+      await island.webContents.executeJavaScript("pill.classList.remove('viewing'); setMode('compact')");
+      const { bounds: B } = screen.getPrimaryDisplay();
+      const back = new BrowserWindow({ ...B, frame: false, show: false, skipTaskbar: true, backgroundColor: '#000', webPreferences: { contextIsolation: true } });
+      back.setAlwaysOnTop(true, 'floating');
+      const now = new Date(), hh = now.getHours() % 12 || 12, mm = String(now.getMinutes()).padStart(2, '0');
+      for (const st of ['card', 'stack', 'cloud']) {
+        applySetting('lockStyle', st); applySetting('lockStrip', true);
+        const pic = await island.webContents.executeJavaScript(`composeLock(H.s.track, '${st}')`);
+        const html = `<body style="margin:0;height:100vh;background:#000 url('${pic}') center/cover;font-family:-apple-system,'Segoe UI';color:#fff;overflow:hidden">
+          <div style="position:absolute;top:9%;width:100%;text-align:center;font-size:2.6vh;font-weight:600;opacity:.8">${now.toDateString().slice(0, 10)}</div>
+          <div style="position:absolute;top:12%;width:100%;text-align:center;font-size:13vh;font-weight:700;opacity:.82;letter-spacing:-.02em">${hh}:${mm}</div>
+          <div style="position:absolute;top:83%;left:50%;transform:translateX(-50%);width:5vh;height:5vh;border-radius:50%;background:#89a"></div>
+          <div style="position:absolute;top:89%;width:100%;text-align:center;font-size:1.5vh;opacity:.8">Touch ID or Enter Password</div></body>`;
+        await back.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent(html)); back.showInactive(); await wait(600);
+        showLockCard(true); await wait(st === 'card' ? 2500 : 3500);
+        log(st, 'windows', Object.entries(lockWins).filter(([, w]) => w && !w.isDestroyed() && w.isVisible()).map(([k, w]) => [k, w.getBounds()]));
+        await grab('k-lock-' + st);
+        if (st !== 'card') { await wait(900); await grab('k-lock-' + st + '-2'); }
+        hideLockCard();
+      }
+      back.close();
+      applySetting('lockStyle', 'card');
+      openSettings(); await wait(2500);
+      settingsWin.show(); settingsWin.focus(); settingsWin.moveTop();
+      await settingsWin.webContents.executeJavaScript(`document.querySelectorAll('.macOnly').forEach(r => r.style.display = ''); go('lock')`); await wait(800); await shot(settingsWin, 'k-set-lock');
+      await settingsWin.webContents.executeJavaScript(`go('now')`); await wait(800); await shot(settingsWin, 'k-set-now');
+      await settingsWin.webContents.executeJavaScript(`go('island')`); await wait(800); await shot(settingsWin, 'k-set-island');
     }
     closeStage(); openSettings(); await wait(2000);
     if (settingsWin) fs.writeFileSync(path.join(dir, 'settings.png'), (await settingsWin.webContents.capturePage()).toPNG());

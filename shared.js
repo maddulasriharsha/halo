@@ -50,6 +50,14 @@ const H = {
     const c = this.s.settings && this.s.settings.color;
     return (!c || c === 'album') ? this.colors.a : c === 'album2' ? this.colors.b : c;
   },
+  // Is a colour light (so text on it should be black)? Takes #rgb, #rrggbb or rgb(...).
+  isLight(c) {
+    let m = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(String(c).trim()), r, g, b;
+    if (m) { let h = m[1]; if (h.length === 3) h = h.replace(/./g, x => x + x); [r, g, b] = [0, 2, 4].map(i => parseInt(h.slice(i, i + 2), 16)); }
+    else if ((m = /rgba?\(([\d.]+)[ ,]+([\d.]+)[ ,]+([\d.]+)/.exec(String(c)))) [r, g, b] = [m[1], m[2], m[3]].map(Number);
+    else return true;
+    return 0.299 * r + 0.587 * g + 0.114 * b > 150;
+  },
   // Lyric colours (Settings → Lyrics): sung colour (--accent), the colour of words not sung yet (--unsung),
   // and an optional glow (html.lglow). Pages call this every frame; it only writes when something changed.
   paint() {
@@ -61,6 +69,7 @@ const H = {
     this._painted = sig;
     const r = document.documentElement;
     r.style.setProperty('--accent', a); r.style.setProperty('--unsung', un);
+    r.style.setProperty('--on-accent', this.isLight(a) ? '#000' : '#fff');
     r.classList.toggle('lglow', !!st.lyricGlow);
   },
   lyricMessage() {

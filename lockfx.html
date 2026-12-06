@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'">
+<!-- Lock screen extras (Mac): ?part=lyrics  big lyrics between the clock and your picture ("Stack" or "Cloud")
+                                ?part=strip   round buttons and a volume slider at the left edge -->
+<style>
+  :root { --accent: #fff; --on-accent: #000; }
+  html, body { margin: 0; height: 100%; background: transparent; overflow: hidden; user-select: none; color: #fff;
+    font-family: -apple-system, "SF Pro Display", "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif; -webkit-font-smoothing: antialiased; }
+  .part { display: none; position: absolute; inset: 0; }
+  body.lyrics #lyr, body.strip #strip, body.edge #edgefx { display: block; }
+  body.strip #strip { position: absolute; left: 0; top: 0; }
+  #edgefx { position: absolute; inset: 0; width: 100%; height: 100%; }
+
+  /* ---------- lyrics ---------- */
+  #lyr { text-shadow: 0 2px 18px rgba(0,0,0,.35); }
+  #fx { position: absolute; inset: 0; width: 100%; height: 100%; display: none; }
+  body.cloud #fx { display: block; }
+  .song { position: absolute; left: 0; right: 0; bottom: 4%; text-align: center; font-size: 13px; font-weight: 600; opacity: .55; letter-spacing: .02em; }
+
+  /* Stack: the word before (small), the word now (huge), the next word in a coloured box */
+  #stack { position: absolute; inset: 0 0 12% 0; display: none; flex-direction: column; align-items: center; justify-content: center; gap: .5vh; }
+  body.stack #stack { display: flex; }
+  #stack .w { font-weight: 900; line-height: .95; letter-spacing: -.02em; white-space: nowrap; }
+  #sPrev { font-size: var(--small); opacity: .78; font-weight: 800 !important; }
+  #sCur { font-size: var(--big); color: color-mix(in srgb, var(--accent) 22%, #fff); }
+  #sNext { font-size: var(--small); background: var(--accent); color: var(--on-accent); padding: .06em .32em .12em; border-radius: .12em; text-shadow: none; margin-top: .3vh; }
+  #sNext:empty { display: none; }
+  .pop { animation: pop .38s cubic-bezier(.2,1.5,.4,1); }
+  @keyframes pop { from { transform: scale(.82); opacity: .2; } }
+  .rise { animation: rise .38s ease-out; }
+  @keyframes rise { from { transform: translateY(70%); opacity: 0; } }
+  .drop { animation: drop .38s ease-out; }
+  @keyframes drop { from { transform: translateY(-40%) scale(.9); opacity: 0; } }
+
+  /* Cloud: the word now, big and glowing; the words before it drift up and away, blurred */
+  #cloud { position: absolute; inset: 0; display: none; }
+  body.cloud #cloud { display: block; }
+  .cw { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); font-weight: 900; white-space: nowrap; letter-spacing: -.02em;
+    text-shadow: 0 0 22px color-mix(in srgb, var(--accent) 70%, transparent), 0 0 60px color-mix(in srgb, var(--accent) 40%, transparent), 0 3px 14px rgba(0,0,0,.35);
+    transition: transform 1.6s cubic-bezier(.2,.7,.2,1), opacity 1.6s ease, filter 1.6s ease, font-size .3s; }
+  .cw.in { animation: cin .45s cubic-bezier(.2,1.3,.4,1); }
+  @keyframes cin { from { opacity: 0; filter: blur(10px); transform: translate(-50%, -40%) scale(.9); } }
+  .cw.fly { opacity: 0; filter: blur(5px); }
+  .msg { font-size: 20px !important; font-weight: 600 !important; opacity: .6; text-shadow: none !important; }
+
+  #strip { padding: 0; }
+  /* desktop: the panel waits just off the left edge and slides out when the mouse touches the edge */
+  body.desk #strip { display: block; position: absolute; left: 12px; top: 50%; transform: translate(-140%, -50%); transition: transform .38s cubic-bezier(.2,1.25,.4,1); }
+  body.desk.out #strip { transform: translate(0, -50%); }
+</style>
+</head>
+<body>
+<div class="part" id="lyr">
+  <canvas id="fx"></canvas>
+  <div id="stack"><div class="w" id="sPrev"></div><div class="w" id="sCur"></div><div class="w" id="sNext"></div></div>
+  <div id="cloud"></div>
+  <div class="song" id="song"></div>
+</div>
+
+<canvas class="part" id="edgefx"></canvas>
+
+<div class="part" id="strip"></div>
+
+<script src="edge.js"></script>
+<script src="shared.js"></script>
+<script src="panel.js"></script>
+<script>
+const $ = (id) => document.getElementById(id);
+const part = new URLSearchParams(location.search).get('part') || 'lyrics';
+document.body.classList.add(part);
+const esc = (s) => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const PLAY = '<svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>';
+const PAUSE = '<svg viewBox="0 0 24 24"><path d="M6 5h4v14H6zm8 0h4v14h-4z"/></svg>';
+document.addEventListener('click', (e) => { const c = e.target.closest('[data-cmd]'); if (c) window.halo.cmd(c.dataset.cmd); });
+
+// ================= side panel (panel.js) =================
+if (part === 'strip') HaloPanel($('strip'), 'lock');
+if (part === 'desk') {
+  HaloPanel($('strip'), 'desk');
+  let dwell = null, hideT = null, over = false;
+  const out = (on) => { document.body.classList.toggle('out', on); if (!on) { over = false; window.halo.panelMouse(false); } };
+  // the window lets clicks through, but still hears the mouse moving over it
+  document.addEventListener('mousemove', (e) => {
+    const r = $('strip').getBoundingClientRect(), inPanel = e.clientX >= r.left - 6 && e.clientX <= r.right + 6 && e.clientY >= r.top - 6 && e.clientY <= r.bottom + 6;
+    if (!document.body.classList.contains('out')) {
+      if (e.clientX <= 3) { if (!dwell) dwell = setTimeout(() => { dwell = null; out(true); }, 160); }
+      else { clearTimeout(dwell); dwell = null; }
+      return;
+    }
+    if (inPanel !== over) { over = inPanel; window.halo.panelMouse(inPanel); }
+    clearTimeout(hideT);
+    if (!inPanel && e.clientX > 3) hideT = setTimeout(() => out(false), 900);
+  });
+  document.addEventListener('mouseleave', () => { clearTimeout(hideT); hideT = setTimeout(() => out(false), 900); });
+}
+
+// ================= lyrics =================
+let words = [], wordsSig = '';
+function wordList() {
+  const L = H.lines(), sig = (H.s.track && H.s.track.key) + '|' + (H.s.lyrics && H.s.lyrics.status) + '|' + L.length + '|' + (H.s.lyrics && H.s.lyrics.view);
+  if (sig === wordsSig) return words;
+  wordsSig = sig; words = [];
+  L.forEach((l, li) => { if (!l.gap) for (const w of l.words) if (w.w && w.w.trim()) words.push({ w: w.w.trim(), t: w.t, end: w.end, li }); });
+  return words;
+}
+function wordAt(p) {
+  const W = wordList(); let lo = 0, hi = W.length - 1, i = -1;
+  while (lo <= hi) { const m = (lo + hi) >> 1; if (W[m].t <= p) { i = m; lo = m + 1; } else hi = m - 1; }
+  if (i < 0) return -1;
+  const next = W[i + 1];
+  if (p > W[i].end + 2500 && (!next || next.t - p > 1500)) return -2; // a break in the singing
+  return i;
+}
+// The big word shrinks for long words so it always fits across the screen.
+function bigSize(word, k = 1) {
+  const W = innerWidth, Hh = innerHeight, len = Math.max(3, Array.from(word).length);
+  return Math.round(Math.min(Hh * .36, W * .86 / (len * .58)) * k);
+}
+
+let shown = -9, style = '';
+const edgeDraw = part === 'edge' ? HaloEdge($('edgefx'), () => {
+  const st = H.s.settings || {};
+  return { mode: st.edgeLight === 'beat' ? 'pulse' : st.edgeLight, color: st.edgeColor === 'white' ? '#ffffff' : H.accent(), playing: !!H.s.playing, radius: 10 };
+}) : null;
+function frame() {
+  if (part === 'edge') { edgeDraw(); requestAnimationFrame(frame); return; }
+  if (part !== 'lyrics') return;
+  H.paint();
+  const st = (H.s.settings && H.s.settings.lockStyle) === 'cloud' ? 'cloud' : 'stack';
+  if (st !== style) { style = st; document.body.classList.toggle('cloud', st === 'cloud'); document.body.classList.toggle('stack', st === 'stack'); shown = -9; $('cloud').innerHTML = ''; }
+  const t = H.s.track;
+  const p = H.pos(), i = wordAt(p);
+  if (i !== shown) { shown = i; style === 'stack' ? drawStack(i) : drawCloud(i); }
+  if (style === 'cloud') streaks();
+  requestAnimationFrame(frame);
+}
+function emptyText() {
+  const t = H.s.track; if (!t) return '';
+  const msg = H.lyricMessage();
+  return msg || '♪';
+}
+function anim(el, cls) { el.classList.remove(cls); void el.offsetWidth; el.classList.add(cls); }
+function drawStack(i) {
+  const W = wordList(), cur = W[i];
+  if (!cur) {
+    $('sPrev').textContent = ''; $('sNext').textContent = '';
+    $('sCur').innerHTML = `<span class="msg">${esc(emptyText())}</span>`; $('sCur').style.setProperty('--big', '20px');
+    return;
+  }
+  const prev = W[i - 1], next = W[i + 1];
+  const big = bigSize(cur.w), small = Math.max(22, Math.round(Math.min(big * .34, innerHeight * .085)));
+  document.body.style.setProperty('--big', big + 'px'); document.body.style.setProperty('--small', small + 'px');
+  $('sPrev').textContent = prev ? prev.w : ''; $('sCur').textContent = cur.w; $('sNext').textContent = next ? next.w : '';
+  $('sCur').style.removeProperty('--big');
+  anim($('sCur'), 'pop'); anim($('sPrev'), 'drop'); anim($('sNext'), 'rise');
+}
+function drawCloud(i) {
+  const W = wordList(), cur = W[i], box = $('cloud');
+  for (const el of box.querySelectorAll('.cw:not(.fly)')) { // the old word drifts up and away
+    const dx = (Math.random() - .5) * innerWidth * .32, dy = -innerHeight * (.18 + Math.random() * .16), sc = .3 + Math.random() * .12;
+    el.classList.add('fly'); el.style.transform = `translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px)) scale(${sc})`;
+    setTimeout(() => el.remove(), 1700);
+  }
+  const el = document.createElement('div');
+  el.className = 'cw in';
+  if (!cur) { el.innerHTML = `<span class="msg">${esc(emptyText())}</span>`; el.style.fontSize = '20px'; }
+  else { el.textContent = cur.w; el.style.fontSize = bigSize(cur.w, .82) + 'px'; }
+  box.appendChild(el);
+  while (box.children.length > 8) box.firstChild.remove();
+}
+// faint streaks of light drifting across, like dust in a beam
+const cv = $('fx'), cx = cv.getContext('2d'); let streak = [];
+function streaks() {
+  const w = innerWidth, h = innerHeight;
+  if (cv.width !== w) cv.width = w; if (cv.height !== h) cv.height = h;
+  if (streak.length < 26) streak.push({ x: Math.random() * w, y: Math.random() * h, vx: .25 + Math.random() * .6, vy: -.1 - Math.random() * .25, l: 12 + Math.random() * 30, a: 0, life: 0, max: 240 + Math.random() * 300 });
+  cx.clearRect(0, 0, w, h); cx.lineCap = 'round';
+  for (const s of streak) {
+    s.x += s.vx; s.y += s.vy; s.life++;
+    s.a = Math.min(1, s.life / 60, (s.max - s.life) / 60) * .55;
+    cx.strokeStyle = `rgba(255,255,255,${Math.max(0, s.a)})`; cx.lineWidth = 1.2;
+    cx.beginPath(); cx.moveTo(s.x, s.y); cx.lineTo(s.x - s.vx * s.l, s.y - s.vy * s.l); cx.stroke();
+  }
+  streak = streak.filter(s => s.life < s.max && s.x < w + 40 && s.y > -40);
+}
+
+H.on((s) => {
+  const t = s.track;
+  if (part === 'strip') return;
+  $('song').textContent = t ? `${t.title} — ${t.artist}` : '';
+});
+H.init().then(() => requestAnimationFrame(frame));
+</script>
+</body>
+</html>

@@ -1,6 +1,6 @@
 # Halo media helper: reads the Windows media session (Spotify / Apple Music)
 # and prints one JSON line per poll. Reads commands from stdin:
-#   toggle | next | prev | seek <ms>
+#   toggle | next | prev | seek <ms> | shuffle | repeat
 $ErrorActionPreference = 'Stop'
 [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
 [Console]::InputEncoding  = [System.Text.Encoding]::UTF8
@@ -18,6 +18,7 @@ function Await($op, [Type]$type, [int]$ms = 4000) {
 
 [void][Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager, Windows.Media.Control, ContentType = WindowsRuntime]
 [void][Windows.Storage.Streams.IRandomAccessStreamWithContentType, Windows.Storage.Streams, ContentType = WindowsRuntime]
+[void][Windows.Media.MediaPlaybackAutoRepeatMode, Windows.Media, ContentType = WindowsRuntime]
 [void][Windows.Storage.Streams.DataReader, Windows.Storage.Streams, ContentType = WindowsRuntime]
 [void][Windows.System.UserProfile.LockScreen, Windows.System.UserProfile, ContentType = WindowsRuntime]
 [void][Windows.Storage.StorageFile, Windows.Storage, ContentType = WindowsRuntime]
@@ -149,6 +150,11 @@ while ($true) {
           'next'   { [void](Await ($session.TrySkipNextAsync()) ([bool])) }
           'prev'   { [void](Await ($session.TrySkipPreviousAsync()) ([bool])) }
           'seek'   { [void](Await ($session.TryChangePlaybackPositionAsync([long]$parts[1] * 10000)) ([bool])) }
+          'shuffle' { $on = $session.GetPlaybackInfo().IsShuffleActive; [void](Await ($session.TryChangeShuffleActiveAsync(-not ($on -eq $true))) ([bool])) }
+          'repeat' { # off -> whole list -> this song -> off
+            $m = "$($session.GetPlaybackInfo().AutoRepeatMode)"
+            $next = if ($m -eq 'List') { [Windows.Media.MediaPlaybackAutoRepeatMode]::Track } elseif ($m -eq 'Track') { [Windows.Media.MediaPlaybackAutoRepeatMode]::None } else { [Windows.Media.MediaPlaybackAutoRepeatMode]::List }
+            [void](Await ($session.TryChangeAutoRepeatModeAsync($next)) ([bool])) }
         }
       } catch { }
     }
@@ -208,6 +214,8 @@ while ($true) {
         upd     = $upd
         now     = [DateTimeOffset]::Now.ToUnixTimeMilliseconds()
         cover   = $cover
+        shuffle = ($info.IsShuffleActive -eq $true)
+        repeat  = "$($info.AutoRepeatMode)"
       }
     } catch {
       Out-Json @{ type = 'error'; message = "$_" }

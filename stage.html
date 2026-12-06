@@ -8,6 +8,15 @@
   html, body { margin: 0; height: 100%; overflow: hidden; background: #000; color: #fff; user-select: none;
     font-family: "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif; }
   .view { position: absolute; inset: 0; display: none; }
+  /* side panel (Settings → Side Panel): it sits at the left and the view moves right, so nothing is covered */
+  #sidepanel { position: fixed; left: 22px; top: 50%; transform: translateY(-50%); z-index: 45; display: none; }
+  body.sidepanel #sidepanel { display: block; }
+  body.sidepanel .view { left: var(--pl, 0px); }
+  body.sidepanel #v-word { left: 0; } /* Spotlight keeps the whole screen: its word is in the middle, clear of the panel */
+  /* the backgrounds still fill the whole screen, behind the panel too */
+  body.sidepanel .view > .backdrop { left: calc(-60px - var(--pl, 0px)); }
+  body.sidepanel .view > .tint { left: calc(-1 * var(--pl, 0px)); }
+  body.sidepanel .view > .blobs { left: calc(-12% - var(--pl, 0px)); width: calc(124% + var(--pl, 0px)); }
   body[data-mode="karaoke"] #v-karaoke, body[data-mode="stars"] #v-stars, body[data-mode="lens"] #v-lens,
   body[data-mode="terminal"] #v-terminal, body[data-mode="turntable"] #v-turntable,
   body[data-mode="sleeve"] #v-sleeve, body[data-mode="lock"] #v-lock, body[data-mode="word"] #v-word { display: block; }
@@ -57,11 +66,20 @@
   .lg::after { content: ''; position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
     background: linear-gradient(135deg, rgba(255,255,255,.32), transparent 32%, transparent 68%, rgba(255,255,255,.10)); mix-blend-mode: overlay; }
   .blobs { position: absolute; inset: -12%; width: 124%; height: 124%; filter: blur(48px) saturate(1.35); opacity: .95; pointer-events: none; }
+  #edgefx { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 40; }
   #edge { position: fixed; inset: 0; pointer-events: none; z-index: 40; opacity: 0; border-radius: 0;
     box-shadow: inset 0 0 calc(40px + 80px * var(--lv, 0)) calc(2px + 10px * var(--lv, 0)) var(--accent); }
   #toast { position: fixed; left: 50%; top: 8vh; transform: translateX(-50%) translateY(-20px); padding: 12px 22px; border-radius: 18px; z-index: 60;
     font-size: 16px; font-weight: 600; background: rgba(20,20,20,.55); backdrop-filter: blur(20px); opacity: 0; transition: opacity .25s, transform .25s; pointer-events: none; }
   #toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+  /* a tip now and then (Settings → System → Tips) */
+  #tip { position: fixed; left: 50%; bottom: 92px; transform: translateX(-50%) translateY(16px); z-index: 60; display: flex; align-items: center; gap: 12px;
+    max-width: min(560px, 80vw); padding: 11px 12px 11px 16px; border-radius: 18px; font-size: 15px; line-height: 1.4; color: #fff; opacity: 0; pointer-events: none;
+    background: rgba(20,20,26,.45); backdrop-filter: blur(24px) saturate(1.5); box-shadow: inset 0 0 0 1px rgba(255,255,255,.16), 0 8px 30px rgba(0,0,0,.3); transition: opacity .4s, transform .4s; }
+  #tip.show { opacity: 1; transform: translateX(-50%) translateY(0); pointer-events: auto; }
+  #tip b.k { font-size: 11px; letter-spacing: .1em; font-weight: 700; color: #ffd60a; flex: none; }
+  #tip button { flex: none; border: 0; border-radius: 999px; padding: 5px 11px; font: 600 12.5px inherit; color: #fff; background: rgba(255,255,255,.14); cursor: pointer; }
+  #tip button:hover { background: rgba(255,255,255,.24); }
   .mode-btn { position: absolute; right: 36px; bottom: 30px; padding: 10px 18px; border-radius: 22px; font-size: 14px; font-weight: 600; cursor: pointer;
     background: rgba(255,255,255,.1); z-index: 5; }
   .mode-btn:hover { background: rgba(255,255,255,.2); }
@@ -219,7 +237,7 @@
 </head>
 <body data-mode="karaoke">
 <canvas id="seethru"></canvas>
-<div id="hot"></div><div id="edge"></div><div id="toast"></div>
+<div id="hot"></div><div id="edge"></div><canvas id="edgefx"></canvas><div id="sidepanel"></div><div id="toast"></div><div id="tip"><b class="k">TIP</b><span></span><button>Got it</button></div>
 <div id="credit">Made by Sriharsha</div>
 <div id="ctl" class="lg">
   <div class="cv cover"></div><div class="meta"><div class="ttl"></div><div class="art"></div></div>
@@ -327,12 +345,18 @@
   <div class="hint">Press Esc to unlock</div>
 </section>
 
+<script src="edge.js"></script>
+<script src="share.js"></script>
+<script src="panel.js"></script>
 <script src="shared.js"></script>
 <script>
 const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const PLAY = '<svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>';
 const PAUSE = '<svg viewBox="0 0 24 24"><path d="M6 5h4v14H6zm8 0h4v14h-4z"/></svg>';
-const MODES = ['karaoke', 'stars', 'lens', 'terminal', 'turntable', 'sleeve', 'lock', 'word'];
+// width of the view: the whole window, less the side panel when it's on
+const VW = () => innerWidth - (document.body.classList.contains('sidepanel') && document.body.dataset.mode !== 'word' ? (parseFloat(getComputedStyle(document.body).getPropertyValue('--pl')) || 0) : 0);
+const MODES = ['karaoke', 'stars', 'lens', 'terminal', 'turntable', 'sleeve', 'lock', 'word'].filter(m => !(m === 'lock' && window.halo.platform === 'darwin')); // Mac: no Lock view
+if (window.halo.platform === 'darwin') document.querySelectorAll('#bar span[data-m="lock"]').forEach(s => s.remove());
 let mode = 'karaoke';
 const esc = (s) => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
@@ -374,54 +398,8 @@ function onEsc() {
   if (how === 'twice' && Date.now() - escAt > 2000) { escAt = Date.now(); toast('Press Esc again to close'); return; }
   window.halo.closeStage();
 }
-// ---- share: the current lyric line on the album cover, saved as a picture ----
-const loadImg = (src) => new Promise((res) => { if (!src) return res(null); const i = new Image(); i.onload = () => res(i); i.onerror = () => res(null); i.src = src; });
-function wrapText(x, text, maxW) {
-  const words = text.split(/\s+/), lines = []; let cur = '';
-  for (const w of words) { const t = cur ? cur + ' ' + w : w; if (x.measureText(t).width > maxW && cur) { lines.push(cur); cur = w; } else cur = t; }
-  if (cur) lines.push(cur);
-  return lines;
-}
-let sharing = false;
-async function shareLyric() {
-  const t = H.s.track; if (!t || sharing) return;
-  sharing = true;
-  try {
-    const L = H.lines(); let i = H.lineIndex();
-    while (i > 0 && L[i] && L[i].gap) i--; // on a pause, take the line just sung
-    const line = L[i] && !L[i].gap ? L[i] : null;
-    const fmt = H.s.settings.shareFormat || 'story';
-    const [W, Hh] = fmt === 'square' ? [1080, 1080] : fmt === 'wide' ? [1920, 1080] : [1080, 1920];
-    const c = document.createElement('canvas'); c.width = W; c.height = Hh;
-    const x = c.getContext('2d'), img = await loadImg(t.cover), font = getComputedStyle(document.body).fontFamily;
-    // background: the cover, blurred and darkened (or the album colours)
-    if (img) { const sc = Math.max(W / img.width, Hh / img.height) * 1.2; x.filter = 'blur(70px) saturate(1.5) brightness(.55)'; x.drawImage(img, (W - img.width * sc) / 2, (Hh - img.height * sc) / 2, img.width * sc, img.height * sc); x.filter = 'none'; }
-    else { const g = x.createLinearGradient(0, 0, W, Hh); g.addColorStop(0, H.colors.a); g.addColorStop(1, H.colors.bg); x.fillStyle = g; x.fillRect(0, 0, W, Hh); }
-    x.fillStyle = 'rgba(0,0,0,.18)'; x.fillRect(0, 0, W, Hh);
-    const wide = fmt === 'wide', pad = wide ? 120 : 96;
-    const cs = wide ? 560 : fmt === 'square' ? 300 : 620, cx = wide ? pad : (W - cs) / 2, cy = wide ? (Hh - cs) / 2 : fmt === 'square' ? 110 : 260;
-    // the cover with rounded corners and a soft shadow
-    x.save(); x.shadowColor = 'rgba(0,0,0,.45)'; x.shadowBlur = 60; x.shadowOffsetY = 24;
-    x.beginPath(); x.roundRect(cx, cy, cs, cs, 36); x.fillStyle = '#222'; x.fill(); x.restore();
-    if (img) { x.save(); x.beginPath(); x.roundRect(cx, cy, cs, cs, 36); x.clip(); x.drawImage(img, cx, cy, cs, cs); x.restore(); }
-    // the lyric
-    const tx = wide ? cx + cs + 90 : pad, tw = wide ? W - tx - pad : W - pad * 2;
-    let ty = wide ? Hh / 2 - 120 : cy + cs + (fmt === 'square' ? 90 : 150);
-    const text = line ? line.text : t.title, size = fmt === 'square' ? 62 : 76;
-    x.fillStyle = '#fff'; x.textBaseline = 'top'; x.textAlign = wide ? 'left' : 'center';
-    x.font = `800 ${size}px ${font}`;
-    const ax = wide ? tx : W / 2;
-    let rows = wrapText(x, text, tw); if (rows.length > 4) rows = rows.slice(0, 4);
-    for (const r of rows) { x.fillText(r, ax, ty); ty += size * 1.22; }
-    if (line && line.sub) { x.font = `600 ${Math.round(size * .5)}px ${font}`; x.globalAlpha = .7; for (const r of wrapText(x, line.sub, tw).slice(0, 3)) { x.fillText(r, ax, ty + 8); ty += size * .62; } x.globalAlpha = 1; }
-    // song, artist and a small Halo mark
-    x.font = `700 ${Math.round(size * .46)}px ${font}`; x.globalAlpha = .9; x.fillText(t.title, ax, ty + 40);
-    x.font = `500 ${Math.round(size * .4)}px ${font}`; x.globalAlpha = .6; x.fillText(t.artist, ax, ty + 40 + size * .6);
-    x.font = `700 26px ${font}`; x.globalAlpha = .45; x.textAlign = 'center'; x.fillText('Halo', W / 2, Hh - 70);
-    const res = await window.halo.shareImage(c.toDataURL('image/png'), `${t.title} - ${t.artist}`);
-    toast(res && res.ok ? (res.copied ? 'Saved to Pictures › Halo and copied' : 'Saved to Pictures › Halo') : 'Could not save the picture');
-  } finally { sharing = false; }
-}
+// ---- share: share.js draws the picture ----
+const shareLyric = () => haloShare(toast);
 
 // ---- control bar ----
 let ctlTimer = null, ctlOver = false;
@@ -607,7 +585,7 @@ let renderedIdx = -99, termStartKey = null, shownSub = null;
 const cv = $('#stars'), cx = cv.getContext('2d');
 let field = [], constellation = null;
 function sizeCanvas() {
-  cv.width = innerWidth * devicePixelRatio; cv.height = innerHeight * devicePixelRatio;
+  cv.width = VW() * devicePixelRatio; cv.height = innerHeight * devicePixelRatio;
   field = Array.from({ length: 260 }, () => ({ x: Math.random(), y: Math.random(), r: Math.random() * 1.4 + .3, ph: Math.random() * 6.28, sp: .5 + Math.random() * 2 }));
 }
 addEventListener('resize', sizeCanvas); sizeCanvas();
@@ -645,7 +623,7 @@ function buildConstellation(idx) {
   if (sub !== shownSub) { shownSub = sub; for (const id of ['#lens-sub', '#ll-sub', '#w-sub']) $(id).textContent = sub; }
   if (!line || line.gap) return { idx, pts: [], edges: [] };
   const rnd = seeded(idx * 31 + 7 + (line.t % 997));
-  const n = line.words.length, W = innerWidth, Hh = innerHeight;
+  const n = line.words.length, W = VW(), Hh = innerHeight;
   // Constellations with enough stars for the words, closest size first; vary the pick between lines.
   // Every star carries a word: use a constellation with exactly as many stars as words,
   // otherwise the next bigger one with its last (outer) stars left off.
@@ -679,7 +657,7 @@ function buildConstellation(idx) {
 }
 let fading = null;
 function drawStars(p, now) {
-  const W = innerWidth, Hh = innerHeight, d = devicePixelRatio;
+  const W = VW(), Hh = innerHeight, d = devicePixelRatio;
   cx.setTransform(d, 0, 0, d, 0, 0); cx.clearRect(0, 0, W, Hh);
   for (const s of field) {
     cx.globalAlpha = .25 + .6 * Math.abs(Math.sin(now / 1000 * s.sp + s.ph));
@@ -793,7 +771,7 @@ function lensSwap(el) {
 }
 
 // Liquid Glass bubble that glides to the word being sung, stretching as it moves.
-const bub = { x: innerWidth / 2 - 60, y: innerHeight / 2 - 50, w: 120, h: 100, v: {} };
+const bub = { x: VW() / 2 - 60, y: innerHeight / 2 - 50, w: 120, h: 100, v: {} };
 let bubLast = performance.now(), bubSize = '';
 function moveBubble(el, line, p) {
   const now = performance.now(), dt = Math.min(.05, (now - bubLast) / 1000); bubLast = now;
@@ -806,10 +784,10 @@ function moveBubble(el, line, p) {
   }
   const fs = 64 * (H.s.settings.textScale || 1);
   if (cur) {
-    const r = cur.getBoundingClientRect();
+    const r = cur.getBoundingClientRect(), o = $('#lens-glass').offsetParent.getBoundingClientRect(); // the view may be moved aside for the side panel
     const gs = H.s.settings.glassSize || 1, px = fs * (.28 + (gs - 1) * .7), py = fs * (.16 + (gs - 1) * .45);
-    target = { x: r.left - px, y: r.top - py, w: r.width + px * 2, h: r.height + py * 2 };
-  } else target = { x: innerWidth / 2 - fs * .8, y: innerHeight / 2 - fs * .8, w: fs * 1.6, h: fs * 1.6 };
+    target = { x: r.left - o.left - px, y: r.top - o.top - py, w: r.width + px * 2, h: r.height + py * 2 };
+  } else target = { x: VW() / 2 - fs * .8, y: innerHeight / 2 - fs * .8, w: fs * 1.6, h: fs * 1.6 };
   spring(bub, target, dt, 190, 19);
   // squash & stretch: wider while moving fast, a little pulse on the beat
   const speed = Math.min(1, Math.abs(bub.v.x || 0) / 2500), pulse = 1 + H.beat * .05;
@@ -832,7 +810,8 @@ function moveCard(cur) {
   const gs = H.s.settings.glassSize || 1;
   const r = cur.getBoundingClientRect(), pad = 26 * (H.s.settings.textScale || 1) * gs;
   const tw = Math.min(r.width, cur.scrollWidth ? Math.max(...[...cur.querySelectorAll('.w')].map(e => e.getBoundingClientRect().right), r.left + 200) - r.left : r.width);
-  const target = { x: r.left - pad, y: r.top - pad * .75, w: tw + pad * 2, h: r.height + pad * 1.5 };
+  const o = $('#k-card').offsetParent.getBoundingClientRect(); // the view may be moved aside for the side panel
+  const target = { x: r.left - o.left - pad, y: r.top - o.top - pad * .75, w: tw + pad * 2, h: r.height + pad * 1.5 };
   if (!kcard.init) { Object.assign(kcard, target); kcard.init = true; }
   spring(kcard, target, dt, 120, 17);
   const c = $('#k-card');
@@ -984,12 +963,12 @@ void main() {
     draw(now) {
       const cover = wordBgSource();
       if (!cover) { $('#v-word').classList.remove('gl'); return false; }
-      const scale = Math.min(1, 1280 / innerWidth), w = Math.round(innerWidth * scale), h = Math.round(innerHeight * scale);
+      const scale = Math.min(1, 1280 / VW()), w = Math.round(VW() * scale), h = Math.round(innerHeight * scale);
       if (w + 'x' + h !== sizeKey) { sizeKey = w + 'x' + h; cv.width = w; cv.height = h; gl.viewport(0, 0, w, h); coverKey = null; }
       if (coverKey !== cover + w) { coverKey = cover + w; loadCover(cover, coverKey, Math.round(w * .75), Math.round(h * .75)); }
       if (!ready) return false;
       $('#v-word').classList.add('gl');
-      const t = now / 1000, asp = innerWidth / innerHeight, beat = (H.s.settings.beat !== false && H.s.playing) ? H.beat : 0;
+      const t = now / 1000, asp = VW() / innerHeight, beat = (H.s.settings.beat !== false && H.s.playing) ? H.beat : 0;
       const dt = Math.min(.05, lastT ? (now - lastT) / 1000 : .016); lastT = now;
       blobs.forEach((o, i) => { // each wanders on two mixed waves, so the paths never look like loops
         const px = asp * (.5 + o.ax * Math.sin(t * o.fx + o.px) + .07 * Math.sin(t * o.fx * 2.7 + o.py));
@@ -1047,7 +1026,7 @@ function wordEl(i, text, role) {
 }
 let wCur = -2, wSig = '', wGlassKey = '';
 function drawWord(p, now) {
-  const list = wordList(), W = innerWidth, Hh = innerHeight;
+  const list = wordList(), W = VW(), Hh = innerHeight;
   // which word is being sung
   let lo = 0, hi = list.length - 1, cur = -1;
   const pe = p + 90;
@@ -1110,6 +1089,29 @@ function drawWord(p, now) {
   g.style.transform = `translate(${gx.toFixed(1)}px, ${gy.toFixed(1)}px) rotate(${(Math.sin(t * .05) * 14).toFixed(2)}deg)`;
 }
 
+// ---------- side panel ----------
+HaloPanel(document.getElementById('sidepanel'), 'view');
+window.nextView = () => { const i = MODES.indexOf(mode); setMode(MODES[(i + 1) % MODES.length]); };
+let panelOn = null;
+H.on((s) => {
+  const on = !!(s.settings && s.settings.panelViews);
+  if (on === panelOn) return;
+  panelOn = on;
+  document.body.classList.toggle('sidepanel', on);
+  requestAnimationFrame(() => {
+    const r = document.getElementById('sidepanel').getBoundingClientRect();
+    document.body.style.setProperty('--pl', on ? Math.ceil(r.right + 26) + 'px' : '0px');
+    dispatchEvent(new Event('resize'));
+  });
+});
+
+// ---------- edge light (Settings → Beat Glow) ----------
+const edgeDraw = HaloEdge(document.getElementById('edgefx'), () => {
+  const st = H.s.settings || {};
+  return { mode: st.edgeLight || 'beat', color: st.edgeColor === 'white' ? '#ffffff' : H.accent(), playing: !!H.s.playing,
+    beatOn: st.beat !== false && !!H._beatOn, beat: H.beat, level: H.level, radius: window.halo.platform === 'darwin' ? 10 : 0 };
+});
+
 // ---------- frame loop ----------
 let angle = 0, lastT = performance.now();
 function frame(now) {
@@ -1133,7 +1135,9 @@ function frame(now) {
   document.documentElement.style.setProperty('--bt', beatOn ? H.beat.toFixed(3) : 0);
   document.documentElement.style.setProperty('--lv', beatOn ? H.level.toFixed(3) : 0);
   const cleanView = mode === 'terminal' || mode === 'word' || (mode === 'lock' && document.body.classList.contains('wall'));
-  $('#edge').style.opacity = beatOn && !cleanView ? (.15 + H.level * .5 + H.beat * .35).toFixed(3) : 0;
+  const edgeMode = st.edgeLight || 'beat';
+  $('#edge').style.opacity = edgeMode === 'beat' && beatOn && !cleanView ? (.15 + H.level * .5 + H.beat * .35).toFixed(3) : 0;
+  edgeDraw();
 
   if (mode === 'karaoke') {
     const rows = $$('#k-lines .kl[data-i]');
@@ -1173,7 +1177,34 @@ function frame(now) {
   requestAnimationFrame(frame);
 }
 
-H.init().then(() => { setMode((H.s.settings && H.s.settings.stageMode) || 'karaoke', false); requestAnimationFrame(frame); });
+// ---------- a tip now and then ----------
+// One short tip, at most every few hours, about something you may not have found yet. Off in Settings → System → Tips.
+function maybeTip() {
+  const st = H.s.settings || {};
+  if (st.tips === false || !st.tourSeen || Date.now() - (st.tipAt || 0) < 4 * 3600e3) return;
+  const MAC = window.halo.platform === 'darwin', MOD = MAC ? 'Ctrl+Option' : 'Ctrl+Alt';
+  const TIPS = [
+    'Press S to save the current lyric as a picture to share.',
+    'Lyrics a little early or late? Press [ or ] to nudge them. Halo remembers it for that song.',
+    `Press the number keys 1 to ${MODES.length} to jump straight to a view.`,
+    'In Spotlight, press B to change the background: album cover, your wallpaper, your own picture or black.',
+    'In Karaoke, press G to turn the glass card behind the lyric on or off.',
+    'Want volume, shuffle and timers on the side? Turn on the side panel in Settings → Side Panel.',
+    'Choose which views sit in the island in Settings → Island.',
+    `Falling asleep? Set a sleep timer from the Halo icon in the ${MAC ? 'menu bar' : 'tray'} and the music fades out.`,
+    'Change the lyric colours and add a glow in Settings → Lyrics.',
+    `Press ${MOD}+Space anywhere to play or pause, and ${MOD}+K to open these views.`,
+    'Add a glowing edge light around the screen that moves with the beat, in Settings → Beat Glow.',
+    'Press F to switch between full screen and a window.',
+  ];
+  const n = (st.tipNext || 0) % TIPS.length, el = $('#tip');
+  setTimeout(() => {
+    el.querySelector('span').textContent = TIPS[n]; el.classList.add('show');
+    window.halo.setSetting('tipNext', n + 1); window.halo.setSetting('tipAt', Date.now());
+    const hide = () => el.classList.remove('show'); el.querySelector('button').onclick = hide; setTimeout(hide, 9000);
+  }, 5000);
+}
+H.init().then(() => { maybeTip(); setMode((H.s.settings && H.s.settings.stageMode) || 'karaoke', false); requestAnimationFrame(frame); });
 </script>
 </body>
 </html>

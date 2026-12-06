@@ -20,6 +20,10 @@
       "main.js",
       "preload.js",
       "shared.js",
+      "edge.js",
+      "share.js",
+      "panel.js",
+      "welcome.html",
       "lyrics.js",
       "translit.js",
       "media.ps1",
@@ -28,6 +32,7 @@
       "stage.html",
       "settings.html",
       "lockcard.html",
+      "lockfx.html",
       "build/icon.png",
       "package.json"
     ],
