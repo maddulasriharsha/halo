@@ -5,7 +5,9 @@ $ErrorActionPreference = 'Stop'
 try {
   [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
   # The same computer ID Halo uses: a hash of Windows' own machine ID
-  $guid = (Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Cryptography').MachineGuid
+  # Read the 64-bit registry even from the installer's 32-bit PowerShell, which otherwise can't see this value
+  $guid = [Microsoft.Win32.RegistryKey]::OpenBaseKey('LocalMachine', 'Registry64').OpenSubKey('SOFTWARE\Microsoft\Cryptography').GetValue('MachineGuid')
+  if (-not $guid) { 'ERR:Could not read this computer''s ID. Please tell the person who gave you Halo.'; exit }
   $sha = [Security.Cryptography.SHA256]::Create()
   $id = ([BitConverter]::ToString($sha.ComputeHash([Text.Encoding]::UTF8.GetBytes('halo:' + $guid.ToLower()))) -replace '-', '').ToLower().Substring(0, 32)
   $body = @{ key = $Key; device = $id; name = $env:COMPUTERNAME; os = 'win'; version = $Ver } | ConvertTo-Json -Compress
@@ -19,5 +21,5 @@ try {
     'ERR:' + ($r.error -replace [char]0x2019, "'")
   }
 } catch {
-  'NET'
+  if ($_.Exception -is [System.Net.WebException]) { 'NET' } else { 'ERR:Something went wrong while checking the key: ' + $_.Exception.Message }
 }
