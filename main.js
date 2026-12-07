@@ -17,7 +17,7 @@ process.on('unhandledRejection', (e) => console.error('[halo] error:', e && e.st
 const settingsFile = () => path.join(app.getPath('userData'), 'settings.json');
 const defaults = { island: true, idleLock: true, idleSeconds: 120, color: 'album', stageMode: 'karaoke', lockCover: true,
   lensStyle: 'focus', glassPanels: true, blobs: true, beat: true, textScale: 1, offsets: {},
-  islandDisplay: null, stageDisplay: null, autoStart: false, realGlass: true, globalOffset: 0, flowCard: true, glassSize: 1, lockWallpaper: false, wordBg: 'cover', wordBgFile: null, wordBgVer: 0, viewBg: 'auto', viewBgs: {}, panelNoBar: false,
+  islandDisplay: null, stageDisplay: null, autoStart: false, realGlass: true, globalOffset: 0, deviceOffsets: {}, flowCard: true, glassSize: 1, lockWallpaper: false, wordBg: 'cover', wordBgFile: null, wordBgVer: 0, viewBg: 'auto', viewBgs: {}, panelNoBar: false,
   islandOpen: 'pause', islandShow: 'loaded', islandHover: 'peek', islandFavs: ['karaoke', 'word'], songPeek: false,
   lyricUnsung: 'dim', lyricGlow: false, panelDesk: false, panelViews: false, panelItems: ['shuffle', 'timer', 'output', 'share'], edgeLight: 'off', edgeColor: 'lyric', glowStrength: 1, lineAnim: 'bounce', tourSeen: false, tips: true, tipNext: 0, tipAt: 0, glassHover: false, escAction: 'twice',
   controlBar: 'hover', lyricsExtra: 'off', translateTo: 'en', shareFormat: 'story', shareCopy: true,
@@ -122,6 +122,7 @@ let track = null;          // { key, title, artist, album, dur, app, cover }
 let playing = false;
 let basePos = 0, baseAt = 0; // position (ms) at wall-clock time baseAt
 let lyrics = { status: 'none', lines: [] };
+let outDevice = '';     // the sound output in use (Windows), e.g. "Headphones (Buds Z2)": each one keeps its own Delay
 const lyricCache = new Map();
 
 function currentPos() { return playing ? basePos + (Date.now() - baseAt) : basePos; }
@@ -145,7 +146,7 @@ function handleState(s) {
     return;
   }
   if (s.type === 'vol') { onVolume(s); return; }
-  if (s.type === 'dev') { if (acts) acts.onDevice(s); return; }
+  if (s.type === 'dev') { if (s.name && s.name !== outDevice) { outDevice = s.name; pushAll(); } if (acts) acts.onDevice(s); return; }
   if (s.type === 'lockimg') { console.log('[lock screen]', s.ok ? 'set' : 'failed', s.error || ''); return; }
   if (s.type !== 'state' || !s.title) return;
   const meta = cleanMeta(s);
@@ -164,7 +165,7 @@ function handleState(s) {
     fetchLyrics(track);
   }
   if (s.cover) { track.cover = s.cover; changed = true; }
-  if (s.dur && s.dur !== track.dur) { track.dur = s.dur; changed = true; }
+  if (s.dur && s.dur !== track.dur) { const late = !track.dur && !newSong; track.dur = s.dur; changed = true; if (late) { const t = track; setTimeout(() => lengthCheck(t), 500); } }
   if (s.shuffle !== undefined && (s.shuffle !== track.shuffle || s.repeat !== track.repeat)) { track.shuffle = !!s.shuffle; track.repeat = s.repeat || 'None'; changed = true; }
 
   const now = Date.now();
@@ -234,7 +235,7 @@ function clockEstimate(s, fresh) {
 }
 
 function payload() {
-  return { track, playing, basePos, baseAt, lyrics: viewLyrics(), settings, timers: { timerEnd, timerMins, sleepEnd, sleepSong: !!sleepSong, focus }, update: updateInfo, volume };
+  return { track, playing, basePos, baseAt, lyrics: viewLyrics(), settings, timers: { timerEnd, timerMins, sleepEnd, sleepSong: !!sleepSong, focus }, update: updateInfo, volume, device: outDevice };
 }
 
 // ---------- volume, timer, sleep timer ----------
@@ -514,30 +515,28 @@ function scriptOf(text) {
   return best;
 }
 
-async function fetchLyrics(t) {
-  const key = t.key;
-  if (lyricCache.has(key)) { lyrics = lyricCache.get(key); pushAll(); return; }
-  const saved = diskGet(key), want = wantedScript(t);
-  const wrongScript = saved && saved.synced && want && scriptOf(saved.synced) !== want && scriptOf(saved.synced) !== 'latin';
-  if (saved && !wrongScript && !(saved.status === 'missing' && Date.now() - saved.at > 3 * 864e5)) {
-    const r = saved.synced ? { status: 'ok', lines: parseLrc(saved.synced, t.dur) } : { status: saved.status || 'missing', lines: [] };
-    lyricCache.set(key, r); lyrics = r; pushAll(); return;
-  }
-  lyrics = { status: 'loading', lines: [] }; pushAll();
-  let result = { status: 'missing', lines: [] }, hit = null, failed = 0;
-  const durS = t.dur ? Math.round(t.dur / 1000) : null;
+// How close a version's length must be to the song's. A version a few seconds longer or shorter is usually another
+// cut (a longer intro, a radio edit, the film version): every line of it runs early or late by the difference.
+const LEN_OK = 3, LEN_MAX = 10; // s
+const lenOff = (x, durS) => (!durS ? 0 : x.duration ? Math.abs(x.duration - durS) : 8); // no length listed: a near miss
+
+// Finds the best version of a song's lyrics on LRCLIB: { hit, exact, failed }
+async function searchLyrics(t) {
+  let failed = 0;
+  const durS = t.dur ? Math.round(t.dur / 1000) : null, want = wantedScript(t);
   const q = (o) => new URLSearchParams(Object.fromEntries(Object.entries(o).filter(([, v]) => v))).toString();
   const get = (url) => getJson(url).catch(() => { failed++; return null; });
-  // Score each version: closest length wins, but lyrics in the song's own language come first, and lyrics
-  // in a different Indian script are never used when the language is known.
+  // Score each version: a length that fits comes first, then lyrics in the song's own language, then the closest
+  // length. Lyrics in a different Indian script are never used when the language is known.
   const score = (x) => {
-    let v = Math.abs((x.duration || durS || 0) - (durS || 0));
+    const d = lenOff(x, durS);
+    let v = d + (d > LEN_OK ? 200 : 0);
     if (want) { const sc = scriptOf(x.syncedLyrics); v += sc === want ? -100 : sc === 'latin' ? 30 : 1e4; }
     return v;
   };
   const best = (list) => {
     if (!Array.isArray(list)) return null;
-    const ok = list.filter(x => x && x.syncedLyrics && (!durS || Math.abs((x.duration || durS) - durS) < 15) && score(x) < 5e3);
+    const ok = list.filter(x => x && x.syncedLyrics && lenOff(x, durS) <= LEN_MAX && score(x) < 5e3);
     ok.sort((a, b) => score(a) - score(b));
     return ok[0] || null;
   };
@@ -548,7 +547,7 @@ async function fetchLyrics(t) {
     get(`https://lrclib.net/api/search?${q({ track_name: t.title, artist_name: t.artist })}`),
     want ? get(`https://lrclib.net/api/search?${q({ track_name: simplifyTitle(t.title) })}`) : null,
   ]);
-  hit = best([exact, ...(Array.isArray(list) ? list : []), ...(Array.isArray(wide) ? wide : [])]);
+  let hit = best([exact, ...(Array.isArray(list) ? list : []), ...(Array.isArray(wide) ? wide : [])]);
   if (!hit) {
     const firstArtist = t.artist.split(/,|&| x | feat.? /i)[0].trim();
     for (const p of [{ track_name: simplifyTitle(t.title), artist_name: firstArtist }, { q: `${simplifyTitle(t.title)} ${firstArtist}` }]) {
@@ -556,14 +555,54 @@ async function fetchLyrics(t) {
       if (hit) break;
     }
   }
+  return { hit, exact, failed, durS };
+}
+const saveHit = (key, hit, extra) => diskPut(key, { synced: hit.syncedLyrics, len: hit.duration || 0, ...extra });
+
+async function fetchLyrics(t) {
+  const key = t.key;
+  if (lyricCache.has(key)) { lyrics = lyricCache.get(key); pushAll(); return; }
+  const saved = diskGet(key), want = wantedScript(t);
+  const wrongScript = saved && saved.synced && want && scriptOf(saved.synced) !== want && scriptOf(saved.synced) !== 'latin';
+  if (saved && !wrongScript && !(saved.status === 'missing' && Date.now() - saved.at > 3 * 864e5)) {
+    const r = saved.synced ? { status: 'ok', lines: parseLrc(saved.synced, t.dur) } : { status: saved.status || 'missing', lines: [] };
+    lyricCache.set(key, r); lyrics = r; pushAll();
+    // chosen before lengths were checked this closely, or without the song's length: looked at again, once a week at most
+    if (saved.synced && !(saved.checked > Date.now() - 7 * 864e5)) setTimeout(() => lengthCheck(t), 2500);
+    return;
+  }
+  lyrics = { status: 'loading', lines: [] }; pushAll();
+  // the player sometimes tells the song's length a moment after its name: wait for it, it decides the version
+  for (let i = 0; i < 8 && !t.dur && track === t; i++) await new Promise((r) => setTimeout(r, 250));
+  let result = { status: 'missing', lines: [] };
+  const { hit: found, exact, failed, durS } = await searchLyrics(t);
+  let hit = found;
   if (!hit && exact && exact.instrumental) hit = exact;
-  if (hit && hit.syncedLyrics) { result = { status: 'ok', lines: parseLrc(hit.syncedLyrics, t.dur) }; diskPut(key, { synced: hit.syncedLyrics }); }
+  if (hit && hit.syncedLyrics) { result = { status: 'ok', lines: parseLrc(hit.syncedLyrics, t.dur) }; saveHit(key, hit, durS ? { checked: Date.now() } : {}); }
   else if (hit && hit.instrumental) { result = { status: 'instrumental', lines: [] }; diskPut(key, { status: 'instrumental' }); }
   else if (failed) result = { status: 'error', lines: [] };   // network trouble: not saved, tried again next time
   else diskPut(key, { status: 'missing' });
   if (result.status !== 'error') lyricCache.set(key, result);
   else setTimeout(() => { if (track && track.key === key && lyrics.status === 'error') fetchLyrics(track); }, 15000);
   if (track && track.key === key) { lyrics = result; pushAll(); }
+}
+
+// Saved lyrics whose length doesn't fit the song (or was never compared with it): searched again, and swapped for a
+// version that fits better. Nothing changes when the search fails or finds the same lyrics.
+async function lengthCheck(t) {
+  const key = t.key, saved = diskGet(key);
+  if (!saved || !saved.synced || !t.dur || track !== t) return;
+  const durS = Math.round(t.dur / 1000);
+  if (saved.len && Math.abs(saved.len - durS) <= LEN_OK) { diskPut(key, { ...saved, checked: Date.now() }); return; }
+  const { hit, failed } = await searchLyrics(t);
+  if (!hit || !hit.syncedLyrics) { if (!failed) diskPut(key, { ...saved, checked: Date.now() }); return; }
+  saveHit(key, hit, { checked: Date.now() });
+  if (hit.syncedLyrics === saved.synced) return;
+  const r = { status: 'ok', lines: parseLrc(hit.syncedLyrics, t.dur) };
+  lyricCache.set(key, r);
+  // a timing fix made by hand for this song was for the other version
+  if (settings.offsets && settings.offsets[key]) { const o = { ...settings.offsets }; delete o[key]; settings.offsets = o; saveSettings(); }
+  if (track && track.key === key) { lyrics = r; pushAll(); }
 }
 
 // ---------- media helper ----------
@@ -1016,6 +1055,13 @@ function refetchLyrics() {
 ipcMain.on('refetch-lyrics', refetchLyrics);
 ipcMain.on('settings-window', (_, a) => { if (!settingsWin || settingsWin.isDestroyed()) return; if (a === 'close') settingsWin.close(); if (a === 'min') settingsWin.minimize(); });
 function applySetting(k, v) {
+  // the Delay belongs to the sound output in use: speakers and Bluetooth headphones lag by different amounts.
+  // An output never set uses the Delay for all songs (globalOffset), as before.
+  if (k === 'delay') {
+    v = Math.max(-3000, Math.min(3000, Math.round(+v || 0)));
+    if (outDevice) settings.deviceOffsets = { ...(settings.deviceOffsets || {}), [outDevice]: v }; else settings.globalOffset = v;
+    saveSettings(); return;
+  }
   settings[k] = v;
   if (k === 'realGlass') for (const w of [island, stage]) if (w && !w.isDestroyed() && (IS_MAC || w.isVisible())) applyAffinity(w);
   if (k === 'notchIsland') sendIslandShape();
@@ -1063,7 +1109,7 @@ function openWelcome() {
 }
 ipcMain.on('welcome', (_, a) => { if (a === 'open') return openWelcome(); if (a === 'done' && welcomeWin && !welcomeWin.isDestroyed()) welcomeWin.close(); });
 ipcMain.handle('settings-info', () => ({
-  settings, license: lic && lic.status(), platform: process.platform, glassAvailable, nativeGlass, version: app.getVersion(), track: track && { key: track.key, title: track.title, artist: track.artist },
+  settings, license: lic && lic.status(), platform: process.platform, glassAvailable, nativeGlass, version: app.getVersion(), device: outDevice, track: track && { key: track.key, title: track.title, artist: track.artist },
   displays: screen.getAllDisplays().map((d, i) => ({
     id: String(d.id),
     label: `Screen ${i + 1}  (${d.size.width}×${d.size.height})${d.id === screen.getPrimaryDisplay().id ? ' — main' : ''}`,

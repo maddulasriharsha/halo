@@ -26,10 +26,15 @@ const H = {
     if (track && track.dur) p = Math.min(p, track.dur);
     return Math.max(0, p);
   },
-  // Your per-song timing fix ([ / ] keys), in ms. Positive = lyrics show sooner.
+  // The Delay for the sound output in use (each output keeps its own; one never set uses the Delay for all songs)
+  delayFor(st, device) {
+    const d = device && st.deviceOffsets ? st.deviceOffsets[device] : undefined;
+    return d != null ? d : (st.globalOffset || 0);
+  },
+  // Your per-song timing fix ([ / ] keys) plus the Delay, in ms. Positive = lyrics show sooner.
   offset() {
     const t = this.s.track, st = this.s.settings || {}, o = st.offsets;
-    return ((t && o && o[t.key]) || 0) + (st.globalOffset || 0);
+    return ((t && o && o[t.key]) || 0) + H.delayFor(st, this.s.device);
   },
   // Position used for lyrics (includes the timing fix).
   pos() { return Math.max(0, this.rawPos() + this.offset()); },
