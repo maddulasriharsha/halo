@@ -84,8 +84,10 @@
   /* a tip now and then (Settings → System → Tips) */
   #tip { position: fixed; left: 50%; bottom: 92px; transform: translateX(-50%) translateY(16px); z-index: 60; display: flex; align-items: center; gap: 12px;
     max-width: min(560px, 80vw); padding: 11px 12px 11px 16px; border-radius: 18px; font-size: 15px; line-height: 1.4; color: #fff; opacity: 0; pointer-events: none;
-    background: rgba(20,20,26,.45); backdrop-filter: blur(24px) saturate(1.5); box-shadow: inset 0 0 0 1px rgba(255,255,255,.16), 0 8px 30px rgba(0,0,0,.3); transition: opacity .4s, transform .4s; }
+    background: rgba(18,18,24,.88); backdrop-filter: blur(24px) saturate(1.5); box-shadow: inset 0 0 0 1px rgba(255,255,255,.16), 0 8px 30px rgba(0,0,0,.3); transition: opacity .4s, transform .4s; }
   #tip.show { opacity: 1; transform: translateX(-50%) translateY(0); pointer-events: auto; }
+  /* Flow: the lyrics fill the right side, so the tip sits under the cover instead of over the lines */
+  body[data-mode="karaoke"] #tip { left: 20%; bottom: 40px; max-width: 34vw; }
   #tip b.k { font-size: 11px; letter-spacing: .1em; font-weight: 700; color: #ffd60a; flex: none; }
   #tip button { flex: none; border: 0; border-radius: 999px; padding: 5px 11px; font: 600 12.5px inherit; color: #fff; background: rgba(255,255,255,.14); cursor: pointer; }
   #tip button:hover { background: rgba(255,255,255,.24); }
@@ -831,13 +833,18 @@ function drawLens(p, idx, changed) {
 // The line that's leaving floats up and blurs away instead of vanishing.
 let lensAnimate = false;
 function lensSwap(el) {
+  // Only one leaving line at a time: quick line changes would otherwise stack old words under the new line.
+  for (const o of el.parentNode.querySelectorAll('.lens-out')) o.remove();
   if (!lensAnimate || !el.textContent.trim() || mode !== 'lens') return;
   const r = el.getBoundingClientRect(), out = el.cloneNode(true);
   out.removeAttribute('id'); out.className = 'lens-out';
   Object.assign(out.style, { left: r.left + 'px', top: r.top + 'px', width: r.width + 'px' });
   el.parentNode.appendChild(out);
-  out.animate([{ opacity: 1, transform: 'none', filter: 'blur(0)' }, { opacity: 0, transform: 'translateY(-.8em) scale(.94)', filter: 'blur(12px)' }],
-    { duration: 520, easing: 'cubic-bezier(.4,0,.2,1)', fill: 'forwards' }).onfinish = () => out.remove();
+  // It clears out of the way fast (mostly gone in the first third) so it never reads as a ghost under the new line.
+  out.animate([{ opacity: 1, transform: 'none', filter: 'blur(0)' },
+    { opacity: .25, transform: 'translateY(-.9em) scale(.95)', filter: 'blur(8px)', offset: .35 },
+    { opacity: 0, transform: 'translateY(-1.5em) scale(.92)', filter: 'blur(14px)' }],
+    { duration: 420, easing: 'cubic-bezier(.4,0,.2,1)', fill: 'forwards' }).onfinish = () => out.remove();
 }
 
 // Liquid Glass bubble that glides to the word being sung, stretching as it moves.
