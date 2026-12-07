@@ -1,0 +1,16 @@
+/* Phone adjustments for the desktop's full-screen page. Only applies inside the Android app. */
+/* Flow, upright phone: song details in a row at the top, lyrics fill the rest */
+@media (orientation: portrait) {
+  #v-karaoke .wrap { display: flex; flex-direction: column; }
+  #v-karaoke .side { display: grid; grid-template-columns: 64px 1fr; grid-template-rows: auto auto auto; column-gap: 14px; row-gap: 2px;
+    align-items: center; justify-items: start; padding: calc(env(safe-area-inset-top, 0px) + 28px) 22px 8px; flex: none; }
+  #v-karaoke .side .cv { width: 64px; height: 64px; border-radius: 12px; grid-row: 1 / 3; box-shadow: 0 10px 30px rgba(0,0,0,.45); }
+  #v-karaoke .side .tt { font-size: 19px; text-align: left; align-self: end; }
+  #v-karaoke .side .ar { font-size: 14px; text-align: left; margin-top: 0; align-self: start; }
+  #v-karaoke .side .prog { grid-column: 1 / 3; width: 100%; margin-top: 10px; }
+  #v-karaoke .lyr { flex: 1; min-height: 0; margin: 0 22px; }
+  #k-lines { right: 0; }
+  .kl { font-size: calc(32px * var(--ts, 1)); margin-bottom: 22px; }
+  #lens-line, .lens-out { font-size: calc(40px * var(--ts, 1)); }
+  #v-lens .center { padding: 0 6vw; }
+}

@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!-- lyrics (LRCLIB) and the licence key server -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <!-- the island: a small pill drawn over other apps -->
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+
+    <application
+        android:label="Halo"
+        android:icon="@drawable/ic_halo"
+        android:roundIcon="@drawable/ic_halo"
+        android:theme="@style/Halo"
+        android:allowBackup="false"
+        android:supportsRtl="true">
+
+        <activity
+            android:name=".MainActivity"
+            android:exported="true"
+            android:launchMode="singleTask"
+            android:windowSoftInputMode="adjustResize">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <activity
+            android:name=".LyricsActivity"
+            android:exported="false"
+            android:launchMode="singleTask"
+            android:theme="@style/Halo.Full"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden" />
+
+        <!-- Reads what's playing in Spotify, Apple Music, YouTube Music and other players (Android only lets an app
+             see other apps' media sessions with notification access). It also keeps the island on screen. -->
+        <service
+            android:name=".HaloListener"
+            android:exported="true"
+            android:label="Halo"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.notification.NotificationListenerService" />
+            </intent-filter>
+        </service>
+    </application>
+</manifest>

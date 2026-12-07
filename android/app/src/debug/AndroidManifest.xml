@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Debug builds only: a pretend music player, so Halo can be tested on an emulator without Spotify or Apple Music. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application android:usesCleartextTraffic="true">
+        <activity android:name=".TestPlayerActivity" android:exported="true" android:taskAffinity="com.sriharsha.halo.test" android:launchMode="singleTask" android:label="Halo Test Player" android:theme="@style/Halo">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>
