@@ -17,7 +17,7 @@ process.on('unhandledRejection', (e) => console.error('[halo] error:', e && e.st
 const settingsFile = () => path.join(app.getPath('userData'), 'settings.json');
 const defaults = { island: true, idleLock: true, idleSeconds: 120, color: 'album', stageMode: 'karaoke', lockCover: true,
   lensStyle: 'focus', glassPanels: true, blobs: true, beat: true, textScale: 1, offsets: {},
-  islandDisplay: null, stageDisplay: null, autoStart: false, realGlass: true, globalOffset: 0, deviceOffsets: {}, flowCard: true, glassSize: 1, lockWallpaper: false, wordBg: 'cover', wordBgFile: null, wordBgVer: 0, viewBg: 'auto', viewBgs: {}, panelNoBar: false,
+  islandDisplay: null, stageDisplay: null, autoStart: false, realGlass: true, globalOffset: 0, deviceOffsets: {}, learnTiming: true, timingLearn: {}, offsetBase: {}, flowCard: true, glassSize: 1, lockWallpaper: false, wordBg: 'cover', wordBgFile: null, wordBgVer: 0, viewBg: 'auto', viewBgs: {}, panelNoBar: false,
   islandOpen: 'pause', islandShow: 'loaded', islandHover: 'peek', islandFavs: ['karaoke', 'word'], songPeek: false,
   lyricUnsung: 'dim', lyricGlow: false, panelDesk: false, panelViews: false, panelItems: ['shuffle', 'timer', 'output', 'share'], edgeLight: 'off', edgeColor: 'lyric', glowStrength: 1, lineAnim: 'bounce', tourSeen: false, tips: true, tipNext: 0, tipAt: 0, glassHover: false, escAction: 'twice',
   controlBar: 'hover', lyricsExtra: 'off', translateTo: 'en', shareFormat: 'story', shareCopy: true,
@@ -159,7 +159,9 @@ function handleState(s) {
   }
   let newSong = false;
   if (!track || track.key !== key) {
+    if (track) try { learnSongEnd(track, currentPos()); } catch (e) { console.error('[timing]', e.message); }
     track = { key, ...meta, dur: s.dur, app: /spotify/i.test(s.app) ? 'Spotify' : 'Apple Music', cover: null };
+    track.learnCtx = timingCtx(track); track.learnApplied = learnedFor(track.learnCtx);
     changed = true; newSong = true;
     songFix.at = Date.now(); songFix.shift = 0; songFix.first = true; songFix.oldUpd = lastUpd;
     fetchLyrics(track);
@@ -601,20 +603,40 @@ async function lengthCheck(t) {
   const r = { status: 'ok', lines: parseLrc(hit.syncedLyrics, t.dur) };
   lyricCache.set(key, r);
   // a timing fix made by hand for this song was for the other version
-  if (settings.offsets && settings.offsets[key]) { const o = { ...settings.offsets }; delete o[key]; settings.offsets = o; saveSettings(); }
+  if (settings.offsets && settings.offsets[key]) {
+    const o = { ...settings.offsets }, b = { ...(settings.offsetBase || {}) }; delete o[key]; delete b[key];
+    settings.offsets = o; settings.offsetBase = b; saveSettings();
+  }
   if (track && track.key === key) { lyrics = r; pushAll(); }
 }
 
 // ---------- media helper ----------
-let helper = null;
+let helper = null, helperFails = 0;
+// Windows: the small helper/halo-media.exe (about 45 MB) reads the media session. If it's missing or
+// keeps failing (blocked by antivirus, say), media.ps1 in PowerShell does the same job (about 130 MB).
 function startHelper() {
   if (IS_MAC) { macMedia.start(handleState); macMedia.startVolume(handleState); return; }
-  helper = spawn('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', path.join(__dirname, 'media.ps1').replace('app.asar', 'app.asar.unpacked')], { windowsHide: true });
+  const unpacked = (f) => path.join(__dirname, f).replace('app.asar', 'app.asar.unpacked');
+  const exe = unpacked(path.join('helper', 'halo-media.exe'));
+  const useExe = helperFails < 3 && fs.existsSync(exe);
+  try {
+    helper = useExe ? spawn(exe, [], { windowsHide: true })
+      : spawn('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', unpacked('media.ps1')], { windowsHide: true });
+  } catch (e) { helperFails++; setTimeout(startHelper, 2000); return; }
+  const started = Date.now(); let lines = 0;
   readline.createInterface({ input: helper.stdout }).on('line', (line) => {
+    lines++;
     try { handleState(JSON.parse(line)); } catch { }
   });
   helper.stderr.on('data', d => console.error('[media]', d.toString()));
-  helper.on('exit', () => { if (!app.isQuitting) setTimeout(startHelper, 2000); });
+  let over = false;
+  const ended = () => { // 'error' (could not start) and 'exit' can both come: restart once
+    if (over) return; over = true;
+    if (useExe && (!lines || Date.now() - started < 10000)) helperFails++; // died at once: count it against the exe
+    if (!app.isQuitting) setTimeout(startHelper, 2000);
+  };
+  helper.on('error', (e) => { console.error('[media]', e.message); ended(); });
+  helper.on('exit', ended);
 }
 function sendCmd(cmd) {
   if (IS_MAC) { if (!cmd.startsWith('lock')) macMedia.cmd(cmd); }
@@ -1111,6 +1133,12 @@ function applySetting(k, v) {
     if (outDevice) settings.deviceOffsets = { ...(settings.deviceOffsets || {}), [outDevice]: v }; else settings.globalOffset = v;
     saveSettings(); return;
   }
+  // forget what was learned for the player and output in use (or everything, with 'all')
+  if (k === 'timingLearnReset') {
+    const all = { ...(settings.timingLearn || {}) };
+    if (v === 'all') settings.timingLearn = {}; else { delete all[track ? timingCtx(track) : '']; settings.timingLearn = all; }
+    saveSettings(); pushAll(); return;
+  }
   settings[k] = v;
   if (k === 'realGlass') for (const w of [island, stage]) if (w && !w.isDestroyed() && (IS_MAC || w.isVisible())) applyAffinity(w);
   if (k === 'notchIsland') sendIslandShape();
@@ -1138,10 +1166,56 @@ function applySetting(k, v) {
 }
 function nudge(d) {
   if (!track) return;
-  const o = { ...(settings.offsets || {}) };
+  const o = { ...(settings.offsets || {}) }, base = { ...(settings.offsetBase || {}) };
+  // A song's own fix is made on top of what Halo had learned at that moment, so remember that amount with it:
+  // later changes to the learned timing then don't shift a song you've already put right by hand.
+  if (!o[track.key] && d) base[track.key] = learnedFor(timingCtx(track));
   o[track.key] = d === 0 ? 0 : (o[track.key] || 0) + d;
-  if (!o[track.key]) delete o[track.key];
-  settings.offsets = o; saveSettings();
+  if (!o[track.key]) { delete o[track.key]; delete base[track.key]; }
+  settings.offsets = o; settings.offsetBase = base; saveSettings();
+}
+
+// ---------- learning your timing from your [ ] nudges ----------
+// Each player on each sound output (say Apple Music on Bluetooth headphones) can run a little early or late
+// on every song. Every song you nudge says what the timing should have been; a song you hear for a minute
+// without nudging says the timing was fine. Once 3 or more nudged songs agree, Halo applies the middle value
+// to every song on that player and output by itself. Settings → Lyrics → Timing for all songs.
+const LEARN_KEEP = 12, LEARN_MIN = 3, LEARN_SPREAD = 350, LEARN_OUTLIER = 2500;
+function timingCtx(t) { return (t ? t.app : '') + (outDevice ? ' · ' + outDevice : ''); }
+function learnedFor(ctx) {
+  if (settings.learnTiming === false) return 0;
+  const e = settings.timingLearn && settings.timingLearn[ctx];
+  return (e && e.v) || 0;
+}
+// Weighted middle value: half the weight on each side, so a few odd songs can't drag it.
+function weightedMedian(s) {
+  const a = [...s].sort((x, y) => x.v - y.v), half = a.reduce((n, x) => n + x.w, 0) / 2;
+  let acc = 0; for (const x of a) { acc += x.w; if (acc >= half) return x.v; }
+  return a.length ? a[a.length - 1].v : 0;
+}
+function learnValue(samples) {
+  const hand = samples.filter(x => x.w >= 1);
+  if (hand.length < LEARN_MIN) return 0;
+  const m = weightedMedian(samples);
+  // the nudged songs must agree: more than half of them within 0.35 s of the middle value
+  // (one odd song can't block it; songs split into two camps learn nothing)
+  const close = hand.filter(x => Math.abs(x.v - m) <= LEARN_SPREAD).length;
+  if (close * 2 <= hand.length || Math.abs(m) < 100) return 0;
+  return Math.round(m / 50) * 50;
+}
+// Called as a song ends (another starts): what did this song teach?
+function learnSongEnd(t, reached) {
+  if (!t || settings.learnTiming === false || !t.learnCtx) return;
+  if (lyrics.status !== 'ok' || !lyrics.lines || !lyrics.lines.length) return; // no synced lyrics: nothing to judge
+  const own = (settings.offsets || {})[t.key] || 0;
+  if (Math.abs(own) > LEARN_OUTLIER) return; // a big one-off fix: most likely another version of the song
+  if (!own && reached < 60000) return;        // skipped early: says nothing
+  const base = own ? ((settings.offsetBase || {})[t.key] || 0) : t.learnApplied;
+  const all = { ...(settings.timingLearn || {}) }, e = { s: [], v: 0, ...(all[t.learnCtx] || {}) };
+  e.s = [...e.s, { v: base + own, w: own ? 1 : 0.3 }].slice(-LEARN_KEEP);
+  const before = e.v; e.v = learnValue(e.s);
+  all[t.learnCtx] = e; settings.timingLearn = all; saveSettings();
+  if (e.v !== before) { console.log('[timing] learned', t.learnCtx, before, '->', e.v); pushAll(); }
 }
 ipcMain.on('nudge', (_, d) => nudge(+d || 0));
 ipcMain.on('sound-onset', (_, t) => { t = +t; if (process.env.HALO_DEBUG_SYNC) console.log('[sync] sound starts', new Date(t).toISOString().slice(17, 23)); if (t > 0 && !onsets.some(o => Math.abs(o - t) < 300)) { onsets.push(t); if (onsets.length > 12) onsets.shift(); } });
@@ -1159,7 +1233,7 @@ function openWelcome() {
 }
 ipcMain.on('welcome', (_, a) => { if (a === 'open') return openWelcome(); if (a === 'done' && welcomeWin && !welcomeWin.isDestroyed()) welcomeWin.close(); });
 ipcMain.handle('settings-info', () => ({
-  settings, license: lic && lic.status(), platform: process.platform, glassAvailable, nativeGlass, version: app.getVersion(), device: outDevice, track: track && { key: track.key, title: track.title, artist: track.artist },
+  settings, license: lic && lic.status(), platform: process.platform, glassAvailable, nativeGlass, version: app.getVersion(), device: outDevice, track: track && { key: track.key, title: track.title, artist: track.artist, app: track.app },
   displays: screen.getAllDisplays().map((d, i) => ({
     id: String(d.id),
     label: `Screen ${i + 1}  (${d.size.width}×${d.size.height})${d.id === screen.getPrimaryDisplay().id ? ' — main' : ''}`,

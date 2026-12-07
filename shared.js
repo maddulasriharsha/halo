@@ -31,10 +31,18 @@ const H = {
     const d = device && st.deviceOffsets ? st.deviceOffsets[device] : undefined;
     return d != null ? d : (st.globalOffset || 0);
   },
-  // Your per-song timing fix ([ / ] keys) plus the Delay, in ms. Positive = lyrics show sooner.
+  // The timing Halo learned from your nudges for this player on this sound output (see learnSongEnd in main.js)
+  learnedFor(st, app, device) {
+    if (st.learnTiming === false) return 0;
+    const e = (st.timingLearn || {})[(app || '') + (device ? ' · ' + device : '')];
+    return (e && e.v) || 0;
+  },
+  // Your per-song timing fix ([ / ] keys), what Halo learned, and the Delay, in ms. Positive = lyrics show sooner.
+  // A song with its own fix keeps the learned amount from when you made it, so it stays where you put it.
   offset() {
-    const t = this.s.track, st = this.s.settings || {}, o = st.offsets;
-    return ((t && o && o[t.key]) || 0) + H.delayFor(st, this.s.device);
+    const t = this.s.track, st = this.s.settings || {}, own = (t && st.offsets && st.offsets[t.key]) || 0;
+    const learned = !t ? 0 : own ? ((st.offsetBase || {})[t.key] || 0) : H.learnedFor(st, t.app, this.s.device);
+    return own + learned + H.delayFor(st, this.s.device);
   },
   // Position used for lyrics (includes the timing fix).
   pos() { return Math.max(0, this.rawPos() + this.offset()); },

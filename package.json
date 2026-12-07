@@ -6,7 +6,8 @@
   "private": true,
   "scripts": {
     "start": "electron .",
-    "dist": "electron-builder --win nsis",
+    "build-helper": "node tools/build-helper.js",
+    "dist": "node tools/build-helper.js && electron-builder --win nsis",
     "dist:mac": "electron-builder --mac"
   },
   "devDependencies": {
@@ -32,6 +33,7 @@
       "lyrics.js",
       "translit.js",
       "media.ps1",
+      "helper/halo-media.exe",
       "media-mac.js",
       "island.html",
       "stage.html",
@@ -43,6 +45,7 @@
     ],
     "asarUnpack": [
       "media.ps1",
+      "helper/halo-media.exe",
       "node_modules/koffi/**"
     ],
     "directories": {

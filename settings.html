@@ -378,6 +378,9 @@
     <div class="card">
       <div class="row"><div>Delay<small id="delayFor">For a lag on every song, e.g. Bluetooth headphones</small></div>
         <div class="offset"><input type="range" id="globalOffset" min="-1500" max="1500" step="50" style="width:130px"><b id="globalOffsetVal">0.00 s</b></div></div>
+      <div class="row"><div>Learn from my fixes<small id="learnNote">When you nudge lyrics with [ or ], Halo notices if one player and output are always early or late, and fixes it for every song</small></div><label class="sw"><input type="checkbox" id="learnTiming"><i></i></label></div>
+      <div class="row" id="learnRow"><div>Learned<small id="learnFor">Nothing yet</small></div>
+        <div class="offset"><b id="learnVal">0.00 s</b><button class="btn" id="learnReset">Forget</button></div></div>
     </div>
     <div class="cap">Each sound output keeps its own Delay: set it once with your headphones on and once on the speakers, and Halo switches by itself. An output you haven't set yet uses <span id="delayAll">0.00 s</span>.</div>
   </div>
@@ -634,6 +637,16 @@ function render() {
   $('delayAll').textContent = fmt(s.globalOffset || 0);
   $('globalOffset').value = go;
   $('globalOffsetVal').textContent = fmt(go);
+  // what Halo learned from your nudges, for the player and output in use (learnSongEnd in main.js)
+  { const on = s.learnTiming !== false, app = info.track && info.track.app, ctx = (app || '') + (dev ? ' · ' + dev : '');
+    const e = app && (s.timingLearn || {})[ctx], hand = e ? e.s.filter(x => x.w >= 1).length : 0, where = app ? app + (devName ? ' on ' + devName : '') : '';
+    $('learnTiming').checked = on;
+    $('learnRow').style.display = on ? '' : 'none';
+    $('learnVal').textContent = fmt((e && e.v) || 0);
+    $('learnFor').textContent = !app ? 'Play a song to see what Halo has learned for it'
+      : e && e.v ? `For ${where}, from ${hand} song${hand === 1 ? '' : 's'} you fixed`
+      : `For ${where}: ${hand ? hand + ' of 3 fixed songs so far' : 'nothing yet'}`;
+    $('learnReset').disabled = !e; }
   fillDisplays($('islandDisplay'), s.islandDisplay);
   fillDisplays($('stageDisplay'), s.stageDisplay);
   const off = info.track ? ((s.offsets || {})[info.track.key] || 0) : 0;
@@ -767,6 +780,8 @@ $('restoreLock').onclick = () => set('restoreLock', true);
 $('later').onclick = () => window.halo.nudge(-250);
 $('sooner').onclick = () => window.halo.nudge(250);
 $('reset').onclick = () => window.halo.nudge(0);
+$('learnTiming').onchange = (e) => set('learnTiming', e.target.checked);
+$('learnReset').onclick = () => set('timingLearnReset', 'one');
 $('refetch').onclick = () => { window.halo.refetchLyrics(); $('refetch').textContent = 'Searching…'; setTimeout(() => $('refetch').textContent = 'Search again', 2500); };
 
 window.halo.onSettings(() => refresh());
