@@ -133,9 +133,12 @@ function bigSize(word, k = 1) {
 }
 
 let shown = -9, style = '';
+// the MacBook's notch (if there is one): the light goes round it instead of disappearing behind it
+let notchCut = null;
+if (part === 'edge' && window.halo.islandShape) window.halo.islandShape().then((sh) => { notchCut = sh && sh.cut ? { w: sh.cut.width, h: sh.cut.height } : null; });
 const edgeDraw = part === 'edge' ? HaloEdge($('edgefx'), () => {
   const st = H.s.settings || {};
-  return { mode: st.edgeLight === 'beat' ? 'pulse' : st.edgeLight, color: (c => c === 'white' ? '#ffffff' : c && c.startsWith('#') ? c : H.accent())(st.edgeColor), playing: !!H.s.playing, radius: 10 };
+  return { mode: st.edgeLight === 'beat' ? 'pulse' : st.edgeLight, color: (c => c === 'white' ? '#ffffff' : c && c.startsWith('#') ? c : H.accent())(st.edgeColor), playing: !!H.s.playing, radius: 12, notch: notchCut };
 }) : null;
 function frame() {
   if (part === 'edge') { edgeDraw(); requestAnimationFrame(frame); return; }

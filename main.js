@@ -656,14 +656,54 @@ ipcMain.on('lock-image', (_, { key, data }) => {
 // ---------- windows ----------
 let island = null, stage = null, tray = null;
 const ISLAND_W = 520, ISLAND_H = IS_MAC ? 330 : 280;
-// On a MacBook with a notch the island wraps around it, like the Dynamic Island: macOS makes the menu bar
-// taller (about 37 pt instead of 24) on those screens, which is how Halo tells.
+// The MacBook's notch, asked of macOS itself (NSScreen, macOS 12 and newer): how tall it is (the safe area at the
+// top) and how wide (the screen less the menu bar areas left and right of it). Apple silicon only: Intel Macs
+// have no notch, and their calling convention for this needs another function. Any failure means "no notch".
+let objc = null; const notchCache = new Map();
+function hardwareNotch(d) {
+  if (!IS_MAC || process.arch !== 'arm64' || objc === false) return null;
+  if (notchCache.has(d.id)) return notchCache.get(d.id);
+  let out = null;
+  try {
+    if (!objc) {
+      const koffi = require('koffi'), L = koffi.load('/usr/lib/libobjc.A.dylib');
+      const Rect = koffi.struct('HaloRect', { x: 'double', y: 'double', w: 'double', h: 'double' });
+      const Ins = koffi.struct('HaloInsets', { top: 'double', left: 'double', bottom: 'double', right: 'double' });
+      objc = { cls: L.func('void *objc_getClass(const char *)'), sel: L.func('void *sel_registerName(const char *)'),
+        id: L.func('objc_msgSend', 'void *', ['void *', 'void *']), at: L.func('objc_msgSend', 'void *', ['void *', 'void *', 'uint64_t']),
+        n: L.func('objc_msgSend', 'uint64_t', ['void *', 'void *']), has: L.func('objc_msgSend', 'bool', ['void *', 'void *', 'void *']),
+        rect: L.func('objc_msgSend', Rect, ['void *', 'void *']), ins: L.func('objc_msgSend', Ins, ['void *', 'void *']) };
+    }
+    const O = objc, S = (n) => O.sel(n), list = O.id(O.cls('NSScreen'), S('screens'));
+    for (let i = 0, n = Number(O.n(list, S('count'))); i < n; i++) {
+      const sc = O.at(list, S('objectAtIndex:'), i), f = O.rect(sc, S('frame'));
+      if (Math.round(f.w) !== d.bounds.width || Math.round(f.h) !== d.bounds.height || Math.round(f.x) !== d.bounds.x) continue;
+      // never send a message a screen doesn't know (older macOS): that would crash, not throw
+      if (!O.has(sc, S('respondsToSelector:'), S('safeAreaInsets')) || !O.has(sc, S('respondsToSelector:'), S('auxiliaryTopLeftArea'))) break;
+      const top = O.ins(sc, S('safeAreaInsets')).top;
+      if (top > 0) {
+        const l = O.rect(sc, S('auxiliaryTopLeftArea')), r = O.rect(sc, S('auxiliaryTopRightArea'));
+        const w = Math.round(f.w - l.w - r.w);
+        out = { height: Math.round(top), width: w > 80 && w < 400 ? w : 204 };
+      }
+      break;
+    }
+  } catch (e) { console.error('[notch]', e.message); if (!objc) objc = false; }
+  notchCache.set(d.id, out);
+  return out;
+}
+if (IS_MAC) app.whenReady().then(() => screen.on('display-metrics-changed', () => notchCache.clear()));
+// On a Mac the island hangs from the top edge of the screen, like the Dynamic Island: around the notch on a
+// MacBook that has one, and as a small black tab of the same shape on a screen that hasn't (no gap above it).
+// (Settings → Island → Around the notch; dragging the island somewhere else makes it a floating pill again.)
 function islandShape() {
   const d = displayById(settings.islandDisplay), menuBar = d.workArea.y - d.bounds.y;
-  const pill = islandStyle() === 'pill';
-  const notch = pill && IS_MAC && settings.notchIsland !== false && !settings.islandPos && menuBar >= 32;
-  if (pill && process.env.HALO_FAKE_NOTCH && !settings.islandPos) return { notch: true, height: 37, style: 'pill' }; // dev: see the notch look on any PC
-  return { notch, height: notch ? menuBar : 0, style: islandStyle() };
+  const pill = islandStyle() === 'pill', hw = hardwareNotch(d);
+  const cut = IS_MAC ? hw || (menuBar >= 32 ? { height: menuBar, width: 204 } : null) : null; // the notch itself, for the edge light
+  const notch = pill && IS_MAC && settings.notchIsland !== false && !settings.islandPos;
+  if (pill && process.env.HALO_FAKE_NOTCH && !settings.islandPos) return { notch: true, height: 37, width: 204, style: 'pill', cut: { height: 37, width: 204 } }; // dev: see the notch look on any PC
+  const height = cut ? cut.height : Math.max(24, Math.min(40, menuBar || 24));
+  return { notch, height: notch ? height : 0, width: notch ? (cut ? cut.width : 180) : 0, style: islandStyle(), cut, menuBar };
 }
 function sendIslandShape() { if (island && !island.isDestroyed()) island.webContents.send('island-shape', islandShape()); }
 ipcMain.handle('island-shape', () => islandShape());
@@ -768,7 +808,8 @@ function putOnLockScreen(win) {
 const lockWins = {};
 function lockGeo(kind) {
   const { bounds: b } = screen.getPrimaryDisplay(), r = Math.round;
-  if (kind === 'card') return { width: 400, height: 168, x: r(b.x + (b.width - 400) / 2), y: r(b.y + b.height * .30) };
+  // the card: under the clock, or lower down, above your picture and the password box (Settings → Lock Screen)
+  if (kind === 'card') return { width: 400, height: 168, x: r(b.x + (b.width - 400) / 2), y: r(b.y + b.height * (settings.lockCardPos === 'clock' ? .30 : .55)) };
   if (kind === 'lyrics') return { width: b.width, height: r(b.height * .48), x: b.x, y: r(b.y + b.height * .30) };
   if (kind === 'edge') return { width: b.width, height: b.height, x: b.x, y: b.y };
   return { width: 132, height: 240, x: r(b.x + Math.max(24, b.width * .03)), y: r(b.y + (b.height - 240) / 2) };
@@ -778,7 +819,6 @@ function lockWin(kind) {
   const w = new BrowserWindow({
     ...lockGeo(kind), frame: false, transparent: true, resizable: false, movable: false, skipTaskbar: true, focusable: false,
     hasShadow: false, show: false, alwaysOnTop: true, backgroundColor: '#00000000',
-    ...(kind === 'card' && IS_MAC ? { vibrancy: 'hud', visualEffectState: 'active' } : {}),
     webPreferences: { preload: path.join(__dirname, 'preload.js'), backgroundThrottling: false },
   });
   w.setAlwaysOnTop(true, 'screen-saver');
@@ -914,32 +954,41 @@ ipcMain.handle('share-image', (_, data, name) => {
   } catch (e) { return { ok: false, error: e.message }; }
 });
 function closeStage() { if (stage && !stage.isDestroyed()) stage.close(); }
-// Mac: while a full-screen view is open, the menu bar takes the view's colours: a thin strip with the same blurred cover
-// sits over it, and steps aside whenever the mouse goes up to use the menu (Settings → Full Screen → Colour the menu bar).
-let barWin = null, barPoll = null;
+// Mac: Halo has no Dock icon, so it never owns the menu bar: while a full-screen view is open, the app that was in
+// front before keeps its menus up there. So a strip covers the menu bar (Settings → Full Screen → Menu bar):
+//   black  - plain black, joined with the notch and the island: the screen looks like a real full-screen app (default)
+//   colour - the view's blurred cover, stepping aside when the mouse goes up to use the menu
+//   show   - nothing: the menu bar stays as it is
+const menuBarStyle = () => ['black', 'colour', 'show'].includes(settings.menuBarStyle) ? settings.menuBarStyle : settings.menuBarColor === false ? 'show' : 'black';
+let barWin = null, barPoll = null, barKind = '';
 function syncMenuBar() {
-  const fake = !!process.env.HALO_FAKE_MENUBAR;
-  const d = displayById(settings.stageDisplay), h = fake ? 30 : d.workArea.y - d.bounds.y;
-  const want = (IS_MAC || fake) && settings.menuBarColor !== false && stage && !stage.isDestroyed() && stage.isVisible() && h > 0
+  const fake = !!process.env.HALO_FAKE_MENUBAR, kind = menuBarStyle();
+  const d = displayById(settings.stageDisplay), h = fake ? 30 : (hardwareNotch(d) || {}).height || d.workArea.y - d.bounds.y;
+  const want = (IS_MAC || fake) && kind !== 'show' && stage && !stage.isDestroyed() && stage.isVisible() && h > 0
     && (IS_MAC ? stage.isSimpleFullScreen() : true);
   if (!want) { clearInterval(barPoll); barPoll = null; if (barWin && !barWin.isDestroyed()) barWin.hide(); return; }
   const b = { x: d.bounds.x, y: d.bounds.y, width: d.bounds.width, height: h };
+  if (barWin && !barWin.isDestroyed() && barKind !== kind) barWin.destroy();
   if (!barWin || barWin.isDestroyed()) {
+    barKind = kind;
     barWin = new BrowserWindow({ ...b, frame: false, resizable: false, movable: false, focusable: false, skipTaskbar: true, hasShadow: false, show: false,
       enableLargerThanScreen: true, backgroundColor: '#000000', webPreferences: { preload: path.join(__dirname, 'preload.js') } });
-    barWin.setIgnoreMouseEvents(true);
+    // black: clicks stop here (no menu opening unseen underneath); colour: they go through to the menu
+    barWin.setIgnoreMouseEvents(kind === 'colour');
     barWin.setAlwaysOnTop(true, 'pop-up-menu');
     if (IS_MAC) barWin.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
-    barWin.loadFile('lockfx.html', { query: { part: 'bar', sh: String(d.bounds.height) } });
+    if (kind === 'colour') barWin.loadFile('lockfx.html', { query: { part: 'bar', sh: String(d.bounds.height) } });
     barWin.on('closed', () => { barWin = null; });
   }
   barWin.setBounds(b);
-  if (!barPoll) barPoll = setInterval(() => { // step aside while the mouse is up at the menu bar
+  clearInterval(barPoll); barPoll = null;
+  if (kind === 'colour') barPoll = setInterval(() => { // step aside while the mouse is up at the menu bar
     if (!barWin || barWin.isDestroyed()) return;
     const c = screen.getCursorScreenPoint(), near = c.y < b.y + b.height + 6 && c.x >= b.x && c.x < b.x + b.width;
     if (near && barWin.isVisible()) barWin.hide(); else if (!near && !barWin.isVisible()) barWin.showInactive();
   }, 150);
   barWin.showInactive();
+  if (island && !island.isDestroyed() && island.isVisible()) island.moveTop(); // the island stays above the strip
 }
 
 // ---------- tray ----------
@@ -1077,13 +1126,14 @@ function applySetting(k, v) {
   if (k === 'autoStart') setAutoStart(v);
   if (k === 'lyricsExtra' || k === 'translateTo') setTimeout(pushAll, 0);
   if (k === 'widget') showWidget(v);
-  if (k === 'menuBarColor') syncMenuBar();
+  if (k === 'menuBarColor' || k === 'menuBarStyle') syncMenuBar();
   if (k === 'widgetTop' && widget && !widget.isDestroyed()) widget.setAlwaysOnTop(!!v);
   if (k === 'autoUpdate' && v !== 'off') setTimeout(() => checkUpdates(false), 500);
   if (k === 'lockWidget' && !v) hideLockCard();
   if (k === 'panelDesk') syncDeskPanel();
   if (k === 'lockPreview') { delete settings.lockPreview; showLockCard(true); setTimeout(hideLockCard, 8000); }
-  if (k === 'lockStyle' || k === 'lockStrip' || k === 'edgeLight') { const vis = Object.values(lockWins).some(w => w && !w.isDestroyed() && w.isVisible()); if (vis) showLockCard(true); }
+  if (k === 'lockCardPos' && lockWins.card && !lockWins.card.isDestroyed()) { const g = lockGeo('card'); lockWins.card.setPosition(g.x, g.y); }
+  if (k === 'lockStyle' || k === 'lockStrip' || k === 'edgeLight' || k === 'lockCardPos') { const vis = Object.values(lockWins).some(w => w && !w.isDestroyed() && w.isVisible()); if (vis) showLockCard(true); }
   saveSettings(); buildMenu();
 }
 function nudge(d) {

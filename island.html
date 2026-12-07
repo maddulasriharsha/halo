@@ -139,6 +139,13 @@
   body.notch .expand { padding-top: calc(14px + var(--nh)); }
   body.notch .fullv { padding-top: calc(16px + var(--nh)); }
   body.notch #glass, body.notch #glasstint { display: none !important; }
+  /* where the island meets the top of the screen, it curves out into the edge on both sides (like the notch
+     itself), so it looks like part of the screen instead of a box hanging from it */
+  .ear { position: absolute; top: 0; width: var(--er, 10px); height: var(--er, 10px); display: none; pointer-events: none; transition: opacity .3s; }
+  body.notch .ear { display: block; }
+  .ear.l { background: radial-gradient(circle at 0 100%, transparent calc(var(--er, 10px) - .5px), #000 var(--er, 10px)); }
+  .ear.r { background: radial-gradient(circle at 100% 100%, transparent calc(var(--er, 10px) - .5px), #000 var(--er, 10px)); }
+  body.notch .ear.off { opacity: 0; }
 
   /* ---------- live alerts: volume, timer done, battery (Settings → Island) ---------- */
   .live { position: absolute; inset: 0; display: flex; align-items: center; gap: 10px; padding: 0 16px; box-sizing: border-box; opacity: 0; pointer-events: none; transition: opacity .2s; }
@@ -228,6 +235,7 @@
 </style>
 </head>
 <body>
+<div class="ear l"></div><div class="ear r"></div>
 <div id="pill" class="hidden compact-mode">
   <canvas id="glass"></canvas><div id="glasstint"></div>
   <div class="compact">
@@ -285,6 +293,18 @@
 <script>
 const $ = (id) => document.getElementById(id);
 const pill = $('pill');
+// the two curves at the top follow the island's sides as it grows and shrinks (bigger when it's open)
+const ears = document.querySelectorAll('.ear');
+function placeEars() {
+  if (!document.body.classList.contains('notch')) return;
+  const r = pill.getBoundingClientRect(), er = r.height > 60 ? 14 : 9;
+  document.body.style.setProperty('--er', er + 'px');
+  ears[0].style.left = (r.left - er) + 'px'; ears[1].style.left = r.right + 'px';
+  const off = pill.classList.contains('hidden') || getComputedStyle(pill).opacity < .5;
+  ears.forEach((e) => e.classList.toggle('off', off));
+}
+new ResizeObserver(placeEars).observe(pill);
+new MutationObserver(placeEars).observe(pill, { attributes: true, attributeFilter: ['class'] });
 const PLAY = '<svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>';
 const PAUSE = '<svg viewBox="0 0 24 24"><path d="M6 5h4v14H6zm8 0h4v14h-4z"/></svg>';
 let acts = {}; // downloads, camera, calendar… happening now (from the main app)
@@ -445,6 +465,8 @@ function setShape(sh) {
   document.body.classList.toggle('notch', !!(sh && sh.notch));
   for (const st of ['bubble', 'line', 'tab', 'dock']) document.body.classList.toggle('st-' + st, !!(sh && sh.style === st));
   if (sh && sh.height) document.body.style.setProperty('--nh', sh.height + 'px');
+  if (sh && sh.width) document.body.style.setProperty('--nw', sh.width + 'px');
+  setTimeout(placeEars, 0);
 }
 if (window.halo.islandShape) { window.halo.islandShape().then(setShape); window.halo.onIslandShape(setShape); }
 

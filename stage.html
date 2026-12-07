@@ -1203,10 +1203,15 @@ H.on((s) => {
 });
 
 // ---------- edge light (Settings → Beat Glow) ----------
+// Mac full screen: the top of the screen (menu bar, notch) is covered by the menu bar or Halo's strip over it, so the
+// light's top edge runs just below it instead of out of sight
+let edgeTop = 0;
+if (window.halo.platform === 'darwin' && window.halo.islandShape) window.halo.islandShape().then((sh) => { edgeTop = sh ? (sh.cut ? sh.cut.height : sh.menuBar || 0) : 0; });
 const edgeDraw = HaloEdge(document.getElementById('edgefx'), () => {
   const st = H.s.settings || {};
   return { mode: st.edgeLight || 'beat', color: (c => c === 'white' ? '#ffffff' : c && c.startsWith('#') ? c : H.accent())(st.edgeColor), playing: !!H.s.playing, line: renderedIdx,
-    beatOn: st.beat !== false && !!H._beatOn, beat: H.beat, level: H.level, radius: window.halo.platform === 'darwin' ? 10 : 0 };
+    beatOn: st.beat !== false && !!H._beatOn, beat: H.beat, level: H.level, radius: window.halo.platform === 'darwin' ? 10 : 0,
+    top: document.body.classList.contains('windowed') ? 0 : edgeTop };
 });
 
 // ---------- frame loop ----------
@@ -1262,7 +1267,7 @@ function frame(now) {
   else if (mode === 'terminal') drawTerminal(p);
   else if (mode === 'word') drawWord(p, now);
   else if (mode === 'turntable' || mode === 'sleeve') {
-    if (H.s.playing && !HV.scrub.active) angle = (angle + dt * 200) % 360; // 33⅓ rpm (held still while you drag it)
+    if (H.s.playing && !HV.scrub.active && (H.s.settings || {}).vinylSpin !== false) angle = (angle + dt * 200) % 360; // 33⅓ rpm (held still while you drag it; Settings can stop it)
     $$('.spin').forEach(el => el.style.transform = `rotate(${angle}deg)`);
     const ln = $('#tt-line');
     if (changed || !ln.innerHTML) { ln.innerHTML = line ? wordsHtml(line) : `<span class="msg">${esc(H.lyricMessage())}</span>`; if (line) lineAnim(ln); }

@@ -583,7 +583,7 @@ const HV = (() => {
   attachScrub(q('#vy-disc'), { getAngle: () => vy.angle, setAngle: (a) => { vy.angle = a; } });
   function vinylDraw(p, idx, line, changed, now, dt) {
     const t = H.s.track;
-    if (!scrub.active && H.s.playing) vy.angle = (vy.angle + dt * 200) % 360;
+    if (!scrub.active && H.s.playing && (H.s.settings || {}).vinylSpin !== false) vy.angle = (vy.angle + dt * 200) % 360; // Settings can stop it
     q('#vy-spin').style.transform = `rotate(${vy.angle.toFixed(2)}deg)`;
     const ln = q('#vy-line');
     if (changed || vy.li !== idx) { vy.li = idx; ln.innerHTML = line && !line.gap ? lineWords(line) : `<span class="msg">${escH(line && line.gap ? '♪' : emptyText())}</span>`; if (line && !line.gap) enter(ln); }

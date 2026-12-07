@@ -224,7 +224,7 @@
       <div class="row"><div>Open the island<small>If it opens when the mouse only passes by, pick "After a pause" or "On click"</small></div>
         <div class="seg" id="islandOpen"><button data-v="instant">Instantly</button><button data-v="pause">After a pause</button><button data-v="click">On click</button></div></div>
       <div class="row"><div>Pop out on a new song<small>Opens by itself for a few seconds when the next song starts</small></div><label class="sw"><input type="checkbox" id="songPeek"><i></i></label></div>
-      <div class="row" id="notchRow" style="display:none"><div>Wrap around the notch<small>On MacBooks with a notch it grows out of it. Drag it away to float it instead</small></div><label class="sw"><input type="checkbox" id="notchIsland"><i></i></label></div>
+      <div class="row" id="notchRow" style="display:none"><div>Join the top of the screen<small>It hangs from the top edge like the Dynamic Island, growing out of the notch on MacBooks that have one. Drag it away to float it instead</small></div><label class="sw"><input type="checkbox" id="notchIsland"><i></i></label></div>
     </div>
     <h2>Live alerts</h2>
     <div class="card">
@@ -261,8 +261,10 @@
     <h1><span class="ic" style="background:#5b5f6b"><svg viewBox="0 0 24 24"><path d="M7 10V8a5 5 0 0 1 10 0v2h1a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1v-9a1 1 0 0 1 1-1zm2 0h6V8a3 3 0 0 0-6 0z"/></svg></span>Lock Screen</h1>
     <div class="card">
       <div class="row" id="lockWidgetRow" style="display:none"><div>Player on the lock screen</div><label class="sw"><input type="checkbox" id="lockWidget"><i></i></label></div>
-      <div class="row macOnly"><div>Style<small>Card: the song under the clock. Stack and Cloud: the lyrics word by word, big, between the clock and your picture</small></div>
+      <div class="row macOnly"><div>Style<small>Card: the song in a black card. Stack and Cloud: the lyrics word by word, big, between the clock and your picture</small></div>
         <div class="seg" id="lockStyle"><button data-v="card">Card</button><button data-v="stack">Stack</button><button data-v="cloud">Cloud</button></div></div>
+      <div class="row macOnly"><div>Card position</div>
+        <div class="seg" id="lockCardPos"><button data-v="clock">Under the clock</button><button data-v="low">Lower down</button></div></div>
       <div class="row macOnly"><div>Try it<small>Shows it on top of everything for 8 seconds, without locking</small></div><button class="btn" id="lockPreview">Preview</button></div>
       <div class="row"><div id="lockCoverLabel">Album cover as lock screen picture<small>Changes with every song</small></div><label class="sw"><input type="checkbox" id="lockCover"><i></i></label></div>
     </div>
@@ -322,7 +324,8 @@
       <div class="row"><div>Esc key<small>Stops one stray press from closing the lyrics</small></div>
         <div class="seg" id="escAction"><button data-v="twice">Press twice</button><button data-v="window">Make a window</button><button data-v="close">Close</button></div></div>
       <div class="row"><div>Screen</div><select id="stageDisplay"></select></div>
-      <div class="row macOnly"><div>Colour the menu bar<small>The menu bar takes the view's colours. Move the mouse to the top to use the menu</small></div><label class="sw"><input type="checkbox" id="menuBarColor"><i></i></label></div>
+      <div class="row macOnly"><div>Menu bar<small>Black: one with the notch, like a full-screen app. Colours: the view's colours, moving aside when the mouse goes up</small></div><div class="seg" id="menuBarStyle"><button data-v="black">Black</button><button data-v="colour">Colours</button><button data-v="show">Show it</button></div></div>
+      <div class="row"><div>Spinning records<small>The record turns while the song plays, in Turntable, Sleeve and Vinyl</small></div><label class="sw"><input type="checkbox" id="vinylSpin"><i></i></label></div>
       <div class="row"><div>Control bar<small>Play, pause, seek, share and close at the bottom of the screen</small></div>
         <div class="seg" id="controlBar"><button data-v="hover">When the mouse moves</button><button data-v="always">Always</button><button data-v="off">Off</button></div></div>
     </div>
@@ -570,7 +573,7 @@ function render() {
   for (const [k, d] of [['islandShow', 'loaded'], ['islandHover', 'peek']]) document.querySelectorAll('#' + k + ' button').forEach(b => b.classList.toggle('on', b.dataset.v === (s[k] || d)));
   $('textScale').value = s.textScale || 1;
   document.querySelectorAll('#lensStyle button').forEach(b => b.classList.toggle('on', b.dataset.v === (s.lensStyle || 'focus')));
-  for (const k of ['realGlass', 'flowCard', 'glassPanels', 'blobs', 'beat', 'island', 'lockCover', 'idleLock', 'menuBarColor']) $(k).checked = s[k] !== false;
+  for (const k of ['realGlass', 'flowCard', 'glassPanels', 'blobs', 'beat', 'island', 'lockCover', 'idleLock', 'vinylSpin']) $(k).checked = s[k] !== false;
   $('autoStart').checked = !!s.autoStart;
   $('lockWallpaper').checked = !!s.lockWallpaper;
   if (MAC) {
@@ -586,6 +589,9 @@ function render() {
     $('lockWidgetRow').style.display = '';
     $('lockWidget').checked = s.lockWidget !== false;
     document.querySelectorAll('#lockStyle button').forEach(b => b.classList.toggle('on', b.dataset.v === (s.lockStyle || 'card')));
+    const mbs = ['black', 'colour', 'show'].includes(s.menuBarStyle) ? s.menuBarStyle : s.menuBarColor === false ? 'show' : 'black';
+    document.querySelectorAll('#menuBarStyle button').forEach(b => b.classList.toggle('on', b.dataset.v === mbs));
+    document.querySelectorAll('#lockCardPos button').forEach(b => b.classList.toggle('on', b.dataset.v === (s.lockCardPos === 'clock' ? 'clock' : 'low')));
     $('notchIsland').checked = s.notchIsland !== false;
     $('autoStartLabel').textContent = 'Start Halo when you log in';
     document.querySelectorAll('.mod').forEach(m => m.textContent = '⌃⌥');
@@ -681,6 +687,8 @@ document.querySelectorAll('#islandFavs [data-fav]').forEach(b => b.onclick = () 
   set('islandFavs', cur.includes(v) ? cur.filter(x => x !== v) : [...cur, v].slice(-4));
 });
 document.querySelectorAll('#lockStyle button').forEach(b => b.onclick = () => set('lockStyle', b.dataset.v));
+document.querySelectorAll('#menuBarStyle button').forEach(b => b.onclick = () => set('menuBarStyle', b.dataset.v));
+document.querySelectorAll('#lockCardPos button').forEach(b => b.onclick = () => set('lockCardPos', b.dataset.v));
 $('lockStrip').onchange = (e) => set('lockStrip', e.target.checked);
 $('panelDesk').onchange = (e) => set('panelDesk', e.target.checked);
 $('panelViews').onchange = (e) => set('panelViews', e.target.checked);
@@ -702,7 +710,7 @@ $('lockPreview').onclick = () => set('lockPreview', Date.now());
 for (const k of ['islandShow', 'islandHover']) document.querySelectorAll('#' + k + ' button').forEach(b => b.onclick = () => set(k, b.dataset.v));
 $('textScale').oninput = (e) => set('textScale', +e.target.value);
 document.querySelectorAll('#lensStyle button').forEach(b => b.onclick = () => set('lensStyle', b.dataset.v));
-for (const k of ['realGlass', 'flowCard', 'glassPanels', 'blobs', 'beat', 'island', 'lockCover', 'idleLock', 'autoStart', 'lockWallpaper', 'lockWidget', 'songPeek', 'glassHover', 'notchIsland', 'menuBarColor']) $(k).onchange = (e) => set(k, e.target.checked);
+for (const k of ['realGlass', 'flowCard', 'glassPanels', 'blobs', 'beat', 'island', 'lockCover', 'idleLock', 'autoStart', 'lockWallpaper', 'lockWidget', 'songPeek', 'glassHover', 'notchIsland', 'vinylSpin']) $(k).onchange = (e) => set(k, e.target.checked);
 document.querySelectorAll('#wordBg button').forEach(b => b.onclick = () => set('wordBg', b.dataset.v));
 for (const k of ['islandOpen', 'escAction']) document.querySelectorAll('#' + k + ' button').forEach(b => b.onclick = () => set(k, b.dataset.v));
 $('pickWordBg').onclick = () => window.halo.pickWordBg();

@@ -11,16 +11,30 @@ function HaloEdge(canvas, read) {
   let blank = false, glow = null, gx = null, target = along, wasBeat = false, lastLine = null;
 
   // a point on the rectangle's outline, d = 0..1 going clockwise from the top-left corner
-  function at(d, w, h, m) {
-    const W = w - 2 * m, Hh = h - 2 * m, P = 2 * (W + Hh);
+  function at(d, w, h, m, top = 0) {
+    const W = w - 2 * m, Hh = h - 2 * m - top, P = 2 * (W + Hh), t = m + top;
     let s = ((d % 1) + 1) % 1 * P;
-    if (s < W) return [m + s, m]; s -= W;
-    if (s < Hh) return [m + W, m + s]; s -= Hh;
-    if (s < W) return [m + W - s, m + Hh]; s -= W;
-    return [m, m + Hh - s];
+    if (s < W) return [m + s, t]; s -= W;
+    if (s < Hh) return [m + W, t + s]; s -= Hh;
+    if (s < W) return [m + W - s, t + Hh]; s -= W;
+    return [m, t + Hh - s];
   }
-  function outline(w, h, m, r) {
-    x.beginPath(); x.roundRect(m, m, w - 2 * m, h - 2 * m, r);
+  // the screen's edge; top = where the top edge runs (below a covered menu bar), n = a MacBook notch to go round
+  function outline(w, h, m, r, top, n) {
+    const t = m + top;
+    x.beginPath();
+    if (!n || top) { x.roundRect(m, t, w - 2 * m, h - m - t, r); return; }
+    const k = Math.min(8, n.h / 2), L = (w - n.w) / 2 - m, R = (w + n.w) / 2 + m, B = n.h + m;
+    x.moveTo(m + r, t);
+    x.lineTo(L - k, t); x.arcTo(L, t, L, t + k, k);            // down the notch's left side,
+    x.lineTo(L, B - k); x.arcTo(L, B, L + k, B, k);            // along its bottom,
+    x.lineTo(R - k, B); x.arcTo(R, B, R, B - k, k);            // and up its right side
+    x.lineTo(R, t + k); x.arcTo(R, t, R + k, t, k);
+    x.lineTo(w - m - r, t); x.arcTo(w - m, t, w - m, t + r, r);
+    x.lineTo(w - m, h - m - r); x.arcTo(w - m, h - m, w - m - r, h - m, r);
+    x.lineTo(m + r, h - m); x.arcTo(m, h - m, m, h - m - r, r);
+    x.lineTo(m, t + r); x.arcTo(m, t, m + r, t, r);
+    x.closePath();
   }
 
   return function draw() {
@@ -60,13 +74,13 @@ function HaloEdge(canvas, read) {
       along += (target - along) * (1 - Math.exp(-dt * 7)); // the lunge: fast at first, then it settles
       const speed = (along - prev) / Math.max(dt, .001);
       const len = .34 + Math.min(.1, speed * .05);       // stretches a little while it's moving
-      const mm = 6 * dpr, head = along, tail = along - len, dim = o.playing ? 1 : .55;
+      const top = (o.top || 0) * dpr, mm = 6 * dpr, head = along, tail = along - len, dim = o.playing ? 1 : .55;
       // points along the bar, with the screen's corners put in exactly so it bends sharp round them
-      const W = cw - 2 * mm, Hh = ch - 2 * mm, P = 2 * (W + Hh), cs = [0, W / P, (W + Hh) / P, (2 * W + Hh) / P];
+      const W = cw - 2 * mm, Hh = ch - 2 * mm - top, P = 2 * (W + Hh), cs = [0, W / P, (W + Hh) / P, (2 * W + Hh) / P];
       const ds = []; for (let i = 0; i <= 64; i++) ds.push(tail + len * i / 64);
       for (let k = Math.floor(tail); k <= Math.ceil(head); k++) for (const c of cs) if (k + c > tail && k + c < head) ds.push(k + c);
       ds.sort((u, v) => u - v);
-      const pts = ds.map(d => { const q = at(d, cw, ch, mm), u = (d - tail) / len; return [q[0], q[1], Math.pow(Math.sin(Math.PI * Math.min(1, u * 1.04)), .55)]; });
+      const pts = ds.map(d => { const q = at(d, cw, ch, mm, top), u = (d - tail) / len; return [q[0], q[1], Math.pow(Math.sin(Math.PI * Math.min(1, u * 1.04)), .55)]; });
       // thickest in the middle, thinning to a point at both ends
       const bar = (c, wd, al, sc, colr) => { // in tiers: each a continuous stroke, thicker towards the middle
         c.lineCap = 'round'; c.lineJoin = 'miter'; c.strokeStyle = colr || col;
@@ -93,7 +107,7 @@ function HaloEdge(canvas, read) {
     x.save();
     x.strokeStyle = col; x.globalAlpha = Math.max(0, Math.min(1, alpha)); x.lineWidth = width * dpr;
     x.shadowColor = col; x.shadowBlur = blur * dpr;
-    outline(cw, ch, m, r); x.stroke();
+    outline(cw, ch, m, r, (o.top || 0) * dpr, o.notch && { w: o.notch.w * dpr, h: o.notch.h * dpr }); x.stroke();
     x.restore();
   };
 }

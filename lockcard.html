@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'">
-<!-- The small Now Playing card shown on the real Mac lock screen (macOS draws the frosted glass behind it). -->
+<!-- The small Now Playing card shown on the real Mac lock screen (black), also the desktop widget (?widget=1). -->
 <style>
   :root { --accent: #fff; }
   html, body { margin: 0; height: 100%; background: transparent; overflow: hidden; user-select: none; color: #fff;
@@ -31,6 +31,9 @@
   body.widget.plain #card { background: rgba(24,24,30,.82); border-radius: 18px; }
   body.widget.mac #card { border-radius: 12px; }
   .w { background: linear-gradient(90deg, #fff var(--p, 0%), rgba(255,255,255,.4) var(--p, 0%)); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  /* on the Mac lock screen: solid black, like the island */
+  body.lock #card { background: #000; box-shadow: 0 10px 34px rgba(0,0,0,.45), inset 0 0 0 1px rgba(255,255,255,.1); text-shadow: none; }
+  body.lock .t { background: rgba(255,255,255,.22); }
 </style>
 </head>
 <body>
@@ -48,6 +51,7 @@
 <script>
 const $ = (id) => document.getElementById(id);
 const qs = new URLSearchParams(location.search);
+if (qs.get('lock')) document.body.classList.add('lock');
 if (qs.get('widget')) { document.body.classList.add('widget'); if (qs.get('native') !== '1') document.body.classList.add('plain'); if (window.halo.platform === 'darwin') document.body.classList.add('mac'); }
 const PLAY = '<svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>';
 const PAUSE = '<svg viewBox="0 0 24 24"><path d="M6 5h4v14H6zm8 0h4v14h-4z"/></svg>';
