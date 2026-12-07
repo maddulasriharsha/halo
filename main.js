@@ -379,7 +379,7 @@ async function checkUpdates(manual) {
         autoUpdater.autoDownload = true; autoUpdater.autoInstallOnAppQuit = true;
         autoUpdater.on('update-downloaded', (i) => {
           updateInfo = { version: i.version, ready: true }; buildMenu(); pushAll();
-          if (Notification.isSupported()) { const n = new Notification({ title: `Halo ${i.version} is ready`, body: 'It installs when you quit Halo. Click to restart now.' }); n.on('click', () => { app.isQuitting = true; autoUpdater.quitAndInstall(); }); n.show(); }
+          if (Notification.isSupported()) { const n = new Notification({ title: `Halo ${i.version} is ready`, body: 'It installs when you quit Halo. Click to restart now.' }); n.on('click', () => { app.isQuitting = true; autoUpdater.quitAndInstall(true, true); }); n.show(); }
         });
       }
       const r = await autoUpdater.checkForUpdates();
@@ -401,7 +401,7 @@ async function checkUpdates(manual) {
 }
 ipcMain.handle('check-update', () => checkUpdates(true));
 ipcMain.on('install-update', () => {
-  if (updateInfo && updateInfo.ready) { app.isQuitting = true; require('electron-updater').autoUpdater.quitAndInstall(); }
+  if (updateInfo && updateInfo.ready) { app.isQuitting = true; require('electron-updater').autoUpdater.quitAndInstall(true, true); } // silent: no setup screens, Halo reopens by itself
   else if (updateInfo && updateInfo.url) shell.openExternal(updateInfo.url);
 });
 ipcMain.on('open-share-folder', () => { const d = path.join(app.getPath('pictures'), 'Halo'); fs.mkdirSync(d, { recursive: true }); shell.openPath(d); });
