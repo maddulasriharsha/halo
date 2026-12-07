@@ -33,7 +33,8 @@ val copyWeb by tasks.registering(Copy::class) {
     from(desktop) {
         include("stage.html", "shared.js", "views2.js", "lineanim.js", "edge.js", "panel.js", "share.js", "translit.js")
         filter { line: String -> line.replace("<script src=\"edge.js\"></script>", "<script src=\"android-shim.js\"></script>\n<script src=\"edge.js\"></script>")
-            .replace("</head>", "<link rel=\"stylesheet\" href=\"android.css\">\n</head>") }
+            .replace("</head>", "<link rel=\"stylesheet\" href=\"android.css\">\n</head>")
+            .replace("halo@windows:~\$", "halo@android:~\$") }
     }
     from(file("src/main/web"))
     into(webOut)

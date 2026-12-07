@@ -14,3 +14,52 @@
   #lens-line, .lens-out { font-size: calc(40px * var(--ts, 1)); }
   #v-lens .center { padding: 0 6vw; }
 }
+
+/* ---------- picking a view ---------- */
+#bar, #hot { display: none !important; } /* the desktop's hover bar; the Views button does its job here */
+#vbtn { position: fixed; left: 22px; bottom: 30px; z-index: 60; display: flex; align-items: center; gap: 8px; padding: 10px 16px 10px 13px;
+  border-radius: 22px; font: 600 14px system-ui, sans-serif; color: #fff; background: rgba(255,255,255,.14);
+  -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px); border: 1px solid rgba(255,255,255,.18); }
+#vbtn svg { width: 16px; height: 16px; fill: #fff; opacity: .9; }
+#vbtn:active { transform: scale(.94); }
+#vpick { position: fixed; inset: 0; z-index: 90; display: flex; align-items: flex-end; background: rgba(0,0,0,.45);
+  opacity: 0; pointer-events: none; transition: opacity .2s; }
+#vpick.show { opacity: 1; pointer-events: auto; }
+#vpick .vbox { width: 100%; padding: 20px 18px calc(env(safe-area-inset-bottom, 0px) + 22px); border-radius: 26px 26px 0 0;
+  background: rgba(22,22,30,.92); -webkit-backdrop-filter: blur(24px); backdrop-filter: blur(24px); transform: translateY(30px); transition: transform .25s; }
+#vpick.show .vbox { transform: none; }
+#vpick .vh { display: flex; justify-content: space-between; align-items: center; font: 700 19px system-ui, sans-serif; margin: 0 4px 14px; }
+#vpick .vx { font-size: 18px; opacity: .6; padding: 4px 8px; }
+#vpick .vgrid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+#vpick .vt { padding: 16px 6px; border-radius: 14px; text-align: center; font: 600 14.5px system-ui, sans-serif; background: rgba(255,255,255,.08); }
+#vpick .vt.on { background: #7c4dff; }
+#vpick .vt:active { transform: scale(.95); }
+#vpick .vhint { text-align: center; font: 13px system-ui, sans-serif; opacity: .5; margin-top: 14px; }
+#vlabel { position: fixed; left: 50%; top: 42%; transform: translate(-50%, -50%) scale(.9); z-index: 80; padding: 12px 26px; border-radius: 30px;
+  font: 700 22px system-ui, sans-serif; background: rgba(0,0,0,.55); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px);
+  opacity: 0; pointer-events: none; transition: opacity .2s, transform .2s; }
+#vlabel.show { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+
+/* ---------- the other views, upright phone ---------- */
+@media (orientation: portrait) {
+  /* song details in the corner sit above the Views button */
+  .corner { bottom: 84px !important; left: 22px !important; }
+  /* Turntable: just the deck, the record fits the width */
+  #v-turntable .sleeve { display: none; }
+  #v-turntable .deck { padding: 4vw; border-radius: 22px; }
+  #v-turntable .vinyl { width: 80vw; height: 80vw; }
+  #v-turntable .arm { width: 12vw; height: 62vw; top: 2vw; right: -2vw; transform-origin: 50% 6vw; }
+  /* Sleeve: smaller and centred, so the record still fits when it slides out */
+  #v-sleeve .scene { transform: none !important; }
+  #v-sleeve .holder { width: 50vw; height: 50vw; transform: translateX(-12vw); }
+  #v-sleeve .vinyl { top: 2vw; left: 2vw; width: 46vw; height: 46vw; }
+  #v-sleeve.playing .vinyl { left: 26vw; }
+  #v-sleeve .under { top: calc(50% + 32vw); width: 84vw; }
+  /* Vinyl: the record in the top half, the words underneath (these views add their own styles later, hence !important) */
+  #vy-disc { width: 116vw !important; height: 116vw !important; left: -8vw !important; top: calc(32vh - 58vw) !important; }
+  #vy-info { left: 8vw !important; right: 8vw; top: auto !important; bottom: 13vh; transform: none !important; max-width: none !important; text-align: center; }
+  /* Fade: the picture on top, fading into the words */
+  #fd-img { width: 100% !important; height: 60vh; bottom: auto !important;
+    -webkit-mask-image: linear-gradient(180deg, #000 50%, transparent 100%) !important; mask-image: linear-gradient(180deg, #000 50%, transparent 100%) !important; }
+  #fd-info { left: 8vw !important; right: 8vw; top: auto !important; bottom: 14vh; transform: none !important; max-width: none !important; }
+}
