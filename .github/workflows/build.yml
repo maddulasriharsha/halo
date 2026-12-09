@@ -28,11 +28,23 @@ jobs:
         env: { CSC_IDENTITY_AUTO_DISCOVERY: 'false' }
       - run: npx electron-builder --mac dmg --x64 --publish never
         env: { CSC_IDENTITY_AUTO_DISCOVERY: 'false' }
+      # Halo's own Mac updater (macUpdate in main.js): each app zipped with ditto (keeps the signature and the
+      # framework links intact) and signed with the update key, so Halo only installs files that came from here.
+      - name: Mac update files
+        run: |
+          # without the key, ship the disk images anyway: Macs then just get told about the update, as before
+          if [ -z "$UPDATE_SIGNING_KEY" ]; then echo "::warning::UPDATE_SIGNING_KEY secret is not set, so there is no Mac auto-update for this release"; exit 0; fi
+          V=$(node -p "require('./package.json').version")
+          (cd dist/mac-arm64 && ditto -c -k --keepParent Halo.app "../Halo-$V-arm64-mac.zip")
+          (cd dist/mac && ditto -c -k --keepParent Halo.app "../Halo-$V-x64-mac.zip")
+          node tools/sign-update.js "dist/Halo-$V-arm64-mac.zip" "$V" arm64
+          node tools/sign-update.js "dist/Halo-$V-x64-mac.zip" "$V" x64
+        env: { UPDATE_SIGNING_KEY: '${{ secrets.UPDATE_SIGNING_KEY }}' }
       - uses: actions/upload-artifact@v4
-        with: { name: Halo-mac, path: dist/*.dmg }
+        with: { name: Halo-mac, path: "dist/*.dmg\ndist/*-mac.zip\ndist/*-mac.zip.sig" }
       - name: Add to release
         if: inputs.release != '' || startsWith(github.ref, 'refs/tags/')
-        run: gh release upload "${{ inputs.release || github.ref_name }}" dist/*.dmg --clobber
+        run: gh release upload "${{ inputs.release || github.ref_name }}" dist/*.dmg $(ls dist/*-mac.zip dist/*-mac.zip.sig 2>/dev/null) --clobber
         env: { GH_TOKEN: '${{ github.token }}' }
 
   windows:

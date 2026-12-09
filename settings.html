@@ -612,7 +612,7 @@ function render() {
   $('idleSeconds').value = s.idleSeconds || 120;
   for (const [k, d] of [['islandOpen', 'pause'], ['escAction', 'twice']]) document.querySelectorAll('#' + k + ' button').forEach(b => b.classList.toggle('on', b.dataset.v === (s[k] || d)));
   $('songPeek').checked = !!s.songPeek; $('glassHover').checked = !!s.glassHover;
-  for (const [k, d] of [['controlBar', 'hover'], ['lyricsExtra', 'off'], ['shareFormat', 'story'], ['autoUpdate', MAC ? 'notify' : 'auto']]) document.querySelectorAll('#' + k + ' button').forEach(b => b.classList.toggle('on', b.dataset.v === (s[k] || d)));
+  for (const [k, d] of [['controlBar', 'hover'], ['lyricsExtra', 'off'], ['shareFormat', 'story'], ['autoUpdate', 'auto']]) document.querySelectorAll('#' + k + ' button').forEach(b => b.classList.toggle('on', b.dataset.v === (s[k] || d)));
   for (const k of ['volumeHud', 'batteryAlert', 'islandTimer', 'sleepFade', 'shareCopy', 'tips', 'actDownloads', 'actShots', 'actCamMic', 'actDevices', 'actNetwork', 'shelf']) $(k).checked = s[k] !== false;
   $('actClipboard').checked = !!s.actClipboard;
   if (document.activeElement !== $('calUrl')) $('calUrl').value = s.calUrl || '';
@@ -623,7 +623,7 @@ function render() {
   $('trRow').style.display = s.lyricsExtra === 'translate' ? '' : 'none';
   $('off-widget').textContent = s.widget ? '' : 'Off';
   $('verLabel').innerHTML = `Halo ${info.version}<small>Made by Sriharsha</small>`;
-  if (MAC) { $('updNote').textContent = 'Tells you when a new version is out, with a link to download it'; document.querySelector('#autoUpdate [data-v="auto"]').style.display = 'none'; }
+  if (MAC) $('updNote').textContent = 'Downloads in the background and installs when you quit Halo. macOS may ask again to let Halo control Spotify or Music after an update';
   document.querySelectorAll('.macOnly').forEach(r => r.style.display = MAC ? '' : 'none');
   document.querySelectorAll('.winOnly').forEach(r => r.style.display = MAC ? 'none' : '');
   document.querySelectorAll('#wordBg button').forEach(b => { b.classList.toggle('on', b.dataset.v === (s.wordBg || 'cover')); b.disabled = b.dataset.v === 'custom' && !s.wordBgFile; b.style.opacity = b.disabled ? .35 : ''; });

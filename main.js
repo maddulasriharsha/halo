@@ -2,6 +2,7 @@
 const { app, BrowserWindow, Tray, Menu, nativeImage, ipcMain, screen, globalShortcut, powerMonitor, session, desktopCapturer, clipboard, shell, Notification } = require('electron');
 const path = require('path');
 const fs = require('fs');
+const crypto = require('crypto');
 const { spawn } = require('child_process');
 const readline = require('readline');
 const { parseLrc } = require('./lyrics');
@@ -367,7 +368,8 @@ function showWidget(on) {
 
 // ---------- updates ----------
 // Windows: downloads the new version in the background and installs it when Halo quits ("auto").
-// Mac (no paid Apple certificate, so macOS won't let an app replace itself) and "notify": a notification that opens the download page.
+// Mac: Halo's own updater does the same (macUpdate below; macOS won't run the usual one without a paid certificate).
+// "Just tell me", or a release without Mac update files: a notification that opens the download page.
 const REPO = 'maddulasriharsha/halo';
 let updateInfo = null, updaterReady = false;
 const newer = (a, b) => { const x = a.split('.').map(Number), y = b.split('.').map(Number); for (let i = 0; i < 3; i++) { if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); } return false; };
@@ -393,6 +395,22 @@ async function checkUpdates(manual) {
     const r = await fetch(`https://api.github.com/repos/${REPO}/releases/latest`, { headers: { ...UA, Accept: 'application/vnd.github+json' }, signal: AbortSignal.timeout(8000) });
     if (!r.ok) throw new Error('GitHub ' + r.status);
     const j = await r.json(), v = String(j.tag_name || '').replace(/^v/, '');
+    // Mac, "Install automatically": Halo's own updater, when this release has the signed update files
+    if (v && newer(v, app.getVersion()) && IS_MAC && how === 'auto' && app.isPackaged && macUpdate.canSwap()) {
+      const a = macUpdate.assets(j, v);
+      if (a) {
+        if (updateInfo && updateInfo.version === v && (updateInfo.ready || updateInfo.downloading)) return { available: true, version: v };
+        updateInfo = { version: v, downloading: true }; buildMenu(); pushAll();
+        macUpdate.download(v, a).then(() => {
+          updateInfo = { version: v, ready: true }; buildMenu(); pushAll();
+          if (Notification.isSupported()) { const n = new Notification({ title: `Halo ${v} is ready`, body: 'It installs when you quit Halo. Click to restart now.' }); n.on('click', () => ipcMain.emit('install-update')); n.show(); }
+        }).catch((e) => {
+          console.error('[update] mac', e.message);
+          updateInfo = { version: v, url: j.html_url }; buildMenu(); pushAll(); // fall back to the download page
+        });
+        return { available: true, version: v };
+      }
+    }
     if (v && newer(v, app.getVersion())) {
       const fresh = !updateInfo || updateInfo.version !== v;
       updateInfo = { version: v, url: j.html_url }; buildMenu(); pushAll();
@@ -404,9 +422,91 @@ async function checkUpdates(manual) {
 }
 ipcMain.handle('check-update', () => checkUpdates(true));
 ipcMain.on('install-update', () => {
-  if (updateInfo && updateInfo.ready) { app.isQuitting = true; require('electron-updater').autoUpdater.quitAndInstall(true, true); } // silent: no setup screens, Halo reopens by itself
+  if (updateInfo && updateInfo.ready && IS_MAC) {
+    // swap the app now (asking for the Mac's password only if Applications needs it), then reopen
+    const r = macUpdate.install(true);
+    if (r.ok) { app.isQuitting = true; app.relaunch(); app.exit(0); return; }
+    if (r.cancelled) return; // they closed the password box: keep the update for when Halo quits
+    console.error('[update] mac install', r.error);
+    updateInfo = { version: updateInfo.version, url: `https://github.com/${REPO}/releases/latest` }; buildMenu(); pushAll();
+    shell.openExternal(updateInfo.url);
+  }
+  else if (updateInfo && updateInfo.ready) { app.isQuitting = true; require('electron-updater').autoUpdater.quitAndInstall(true, true); } // silent: no setup screens, Halo reopens by itself
   else if (updateInfo && updateInfo.url) shell.openExternal(updateInfo.url);
 });
+
+// ---------- Mac updater ----------
+// Halo has no paid Apple certificate, so macOS won't run the usual updater. Halo does it itself:
+// it downloads the new app (a zip on the GitHub release), checks its Ed25519 signature against the key below
+// (only builds signed by Halo's GitHub build pass, see tools/sign-update.js), unpacks it with ditto, checks the
+// app's own code seal, then puts it in place of the old one: at once when you click "Restart to update",
+// or as Halo quits. Files Halo downloads itself carry no quarantine flag, so macOS opens the new app without
+// the "can't be checked" warning. If the app's folder needs an administrator, macOS asks for the password in
+// its own box (only after a click, never on quit).
+const macUpdate = (() => {
+  const KEY = crypto.createPublicKey({ key: Buffer.from('MCowBQYDK2VwAyEAL/U0wImDSwT8gssDyXPurVGlpkxi+RPlqO7+dNUPrdg=', 'base64'), format: 'der', type: 'spki' });
+  const arch = process.arch === 'arm64' ? 'arm64' : 'x64';
+  const dir = () => path.join(app.getPath('temp'), 'halo-update');
+  let staged = null; // { version, app: path of the checked new Halo.app }
+  const { execFileSync } = require('child_process');
+  // the running Halo.app (…/Halo.app/Contents/MacOS/Halo)
+  const bundle = () => path.resolve(app.getPath('exe'), '..', '..', '..');
+  return {
+    // Not from the disk image, and not from a locked copy macOS runs from a hidden place ("App Translocation")
+    canSwap() {
+      const b = bundle();
+      return b.endsWith('.app') && !b.startsWith('/Volumes/') && !b.includes('/AppTranslocation/');
+    },
+    assets(release, v) {
+      const name = `Halo-${v}-${arch}-mac.zip`, list = release.assets || [];
+      const zip = list.find(x => x.name === name), sig = list.find(x => x.name === name + '.sig');
+      return zip && sig ? { zip: zip.browser_download_url, sig: sig.browser_download_url, size: zip.size } : null;
+    },
+    async download(v, a) {
+      const d = dir(); fs.rmSync(d, { recursive: true, force: true }); fs.mkdirSync(d, { recursive: true });
+      const sigRes = await fetch(a.sig, { headers: UA, signal: AbortSignal.timeout(20000) });
+      if (!sigRes.ok) throw new Error('signature ' + sigRes.status);
+      const sig = Buffer.from((await sigRes.text()).trim(), 'base64');
+      const zipPath = path.join(d, 'update.zip');
+      const res = await fetch(a.zip, { headers: UA, signal: AbortSignal.timeout(15 * 60e3) });
+      if (!res.ok || !res.body) throw new Error('download ' + res.status);
+      const hash = crypto.createHash('sha512'), out = fs.createWriteStream(zipPath);
+      for await (const chunk of res.body) { hash.update(chunk); if (!out.write(chunk)) await new Promise(r => out.once('drain', r)); }
+      await new Promise((ok, bad) => { out.on('error', bad); out.end(ok); });
+      const msg = `halo-update|${v}|${arch}|${hash.digest('hex')}`;
+      if (!crypto.verify(null, Buffer.from(msg), KEY, sig)) throw new Error('signature does not match');
+      const unpacked = path.join(d, 'new');
+      execFileSync('/usr/bin/ditto', ['-x', '-k', zipPath, unpacked]);
+      fs.rmSync(zipPath, { force: true });
+      const newApp = path.join(unpacked, 'Halo.app');
+      if (!fs.existsSync(path.join(newApp, 'Contents', 'MacOS'))) throw new Error('no Halo.app in the update');
+      try { execFileSync('/usr/bin/xattr', ['-cr', newApp]); } catch { }
+      execFileSync('/usr/bin/codesign', ['--verify', '--deep', '--strict', newApp]); // whole and untouched
+      staged = { version: v, app: newApp };
+    },
+    get ready() { return !!staged && fs.existsSync(staged.app); },
+    // Puts the new app in place of the running one. A running app on a Mac can be moved and replaced:
+    // it keeps running from the old files until it quits. admin: may ask for the password (after a click only).
+    install(admin) {
+      if (!this.ready) return { ok: false, error: 'nothing downloaded' };
+      const b = bundle(), old = b + '.old-' + process.pid;
+      const sh = (s) => "'" + s.replace(/'/g, "'\\''") + "'";
+      const swap = `/bin/mv ${sh(b)} ${sh(old)} && /bin/mv ${sh(staged.app)} ${sh(b)} && /bin/rm -rf ${sh(old)} || { [ -d ${sh(old)} ] && [ ! -d ${sh(b)} ] && /bin/mv ${sh(old)} ${sh(b)}; exit 1; }`;
+      let writable = true;
+      try { fs.accessSync(path.dirname(b), fs.constants.W_OK); fs.accessSync(b, fs.constants.W_OK); } catch { writable = false; }
+      try {
+        if (writable) execFileSync('/bin/sh', ['-c', swap]);
+        else if (admin) execFileSync('/usr/bin/osascript', ['-e', `do shell script ${JSON.stringify(swap)} with administrator privileges with prompt "Halo needs your password to install its update."`]);
+        else return { ok: false, error: 'needs an administrator' };
+        staged = null;
+        return { ok: true };
+      } catch (e) {
+        const msg = String((e.stderr && e.stderr.toString()) || e.message);
+        return { ok: false, cancelled: /-128|User canceled/i.test(msg), error: msg };
+      }
+    },
+  };
+})();
 ipcMain.on('open-share-folder', () => { const d = path.join(app.getPath('pictures'), 'Halo'); fs.mkdirSync(d, { recursive: true }); shell.openPath(d); });
 
 // ---------- lyrics in English letters, or translated (Settings → Lyrics) ----------
@@ -1653,6 +1753,8 @@ if (!app.isPackaged) app.on('web-contents-created', (_, wc) => wc.on('console-me
 app.on('window-all-closed', (e) => e.preventDefault());
 app.on('will-quit', () => {
   globalShortcut.unregisterAll(); if (helper) helper.kill(); if (macMedia) macMedia.stop();
+  // Mac: a downloaded update goes in as Halo quits, like on Windows (never asks for a password here)
+  if (IS_MAC && macUpdate.ready) try { const r = macUpdate.install(false); if (!r.ok) console.error('[update] mac on quit', r.error); } catch { }
   // Mac: put the user's own desktop picture back (the album cover only stays while Halo runs)
   if (IS_MAC && fs.existsSync(macWallBackup())) try {
     const pic = fs.readFileSync(macWallBackup(), 'utf8').trim();
